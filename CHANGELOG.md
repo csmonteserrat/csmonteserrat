@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## Versão 2.64
+
+- **Nova aba Textos prontos** (menu Ferramentas, e em "Mais" no celular). Mensagens de WhatsApp, evoluções, receitas e orientações do dia a dia, prontas para copiar com um clique.
+  - **Preencher uma vez:** paciente, data, hora e dentista (Dr. Caio ou Dra. Déborah, com o artigo certo: "com o Dr. Caio", "com a Dra. Déborah"). Todos os textos se atualizam e o que foi preenchido fica destacado. O que falta preencher aparece em amarelo e entra como [paciente], [data]… no texto copiado.
+  - **Campos do próprio cartão:** dente (encaminhamento para Endodontia), cor da Opallis (restauração depois do capeamento), anestésico (exodontia e exodontia de decíduo), dentes erupcionados (1ª consulta da criança), local e data da ação (PSE) e a data que estava marcada (consulta desmarcada).
+  - **38 textos em 5 categorias:** Mensagens, Gestantes, Procedimentos, Crianças e PSE, Receitas e orientações. Resinas ficam numa lista com um botão de copiar por linha.
+  - **Editar, voltar ao original e criar textos novos** ("Meus textos"). Fica salvo neste navegador e vai no backup (completo e analítico); a mesclagem de backup soma os textos.
+  - O nome do paciente, a data e a hora ficam só enquanto o app está aberto: não são salvos no navegador nem no backup.
+  - Triancinolona acetonida (pasta orabase) como **uso tópico**.
+- 2 testes internos novos (350 no total).
+
 ## Versão 2.63
 
 - **Nova aba Bolsa Família** (menu Acompanhamento). Lê o Mapa de Acompanhamento do Programa Bolsa Família exportado do e-Gestor, em `.html` ou `.xls`: vigência, código familiar, endereço, telefone (com DDD 48), profissional, NIS, CNS, nome, nascimento e as marcas (O) acompanhamento obrigatório e (G) gestante. Só entra o CS Monte Serrat.

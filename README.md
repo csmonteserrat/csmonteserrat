@@ -1,4 +1,4 @@
-# Acompanhamento Odontológico · versão 2.63
+# Acompanhamento Odontológico · versão 2.64
 
 Ferramenta estática para leitura de relatórios do CELK e consolidados do Metabase, com organização mensal e quadrimestral dos indicadores municipais, federais e 2I de gestantes.
 
@@ -164,6 +164,13 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
 - Rua com nome parecido demais para juntar sozinha (por exemplo "Servidão Bento") aparece em Bolsa Família › Panorama do mapa como sugestão ("É a Servidão Tio Bento" ou "Não é"). Confirmando, a grafia vale para todo mundo com aquele endereço.
 - Só vale para quem é do CS Monte Serrat: dado de outra unidade não recebe equipe por esta lista.
 - **PSE:** a criança com endereço numa das 4 equipes, em qualquer lugar do app (correção sua, Crianças, Gestantes, Idosos, inclusão à mão ou mapa do Bolsa Família, ligada pelo prontuário, CPF, CNS ou nome + nascimento), já entra em **Meus alunos** com "pelo endereço". Se você desmarcar, ela não volta sozinha.
+
+## Textos prontos
+
+- Aba do menu **Ferramentas** com mensagens de WhatsApp (agendamento, remarcação, cancelamento, teleconsulta de gestantes), evoluções de prontuário (procedimentos, gestantes, crianças, creche e PSE), receitas e orientações.
+- **Preencher** no topo: paciente, data, hora e dentista. Os textos usam `{nome}`, `{data}`, `{hora}`, `{dentista}` e `{saudacao}` (bom dia, boa tarde ou boa noite pelo relógio). Alguns cartões têm campos próprios (dente, cor da resina, anestésico, dentes erupcionados, local e data do PSE).
+- **Copiar** leva o texto já preenchido, com os asteriscos de negrito do WhatsApp. Campo vazio vai como `[paciente]`, `[data]`… e o aviso mostra o que faltou.
+- **Editar** qualquer texto (com "Voltar ao original") e **Novo texto** para criar os seus. As edições ficam em `state.textos`, salvas no navegador e no backup. Paciente, data e hora não são salvos.
 
 ## Publicar no Render
 
