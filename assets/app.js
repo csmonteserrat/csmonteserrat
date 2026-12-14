@@ -21,8 +21,8 @@ if(typeof ReadableStream!=='undefined'&&!ReadableStream.prototype[Symbol.asyncIt
   };
 }
 
-const APP_VERSION = '2.64';
-const SELF_TEST_COUNT = 350;
+const APP_VERSION = '2.65';
+const SELF_TEST_COUNT = 352;
 const SCHEMA_VERSION = '1.1.0';
 const RULE_VERSION = '2026.05+M1.2026.08';
 const MONTHS = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -3108,6 +3108,15 @@ async function runSelfTests(){const started=performance.now(),results=[];const e
     return bfWith(()=>{const full=backupState('full'),an=backupState('analytic');return VIEW_RENDERERS.bolsa&&VIEW_META.bolsa&&!!document.querySelector('.side-btn[data-view="bolsa"]')&&document.getElementById('fileInput').accept.includes('.html')&&document.getElementById('fileInput').accept.includes('.xls')&&full.snapshots.some(s=>s.profile===BF_PROFILE)&&!an.snapshots.some(s=>s.profile===BF_PROFILE)},{snaps:[snap]})});
   await add('349. Aba Textos prontos no menu (Ferramentas): preenche paciente, data, hora e dentista (com o artigo certo); campo vazio vira [paciente] ao copiar; o nome do paciente não vai para o estado salvo nem para o backup',()=>{const sv={...tpFill},svD=state.preferences.txDent;try{const t=tpById('agend');Object.assign(tpFill,{nome:'',data:'2026-12-08',hora:'14:00'});state.preferences.txDent='deborah';const a=tpFillText(t);tpFill.nome='Paciente Teste 349';const b=tpFillText(t),html=textosHTML(),nav=document.querySelector('.side-btn[data-view="textos"]');return !!(VIEW_RENDERERS.textos&&VIEW_META.textos&&nav&&nav.closest('.side-group')?.textContent.includes('Ferramentas'))&&a.includes('Olá, *[paciente]*')&&b.includes('Olá, *Paciente Teste 349*')&&b.includes('*dia 08/12/2026, às 14:00*')&&b.includes('com a Dra. Déborah')&&html.includes('data-tx-act="copy"')&&!JSON.stringify(backupState('full')).includes('Paciente Teste 349')}finally{Object.assign(tpFill,sv);state.preferences.txDent=svD}});
   await add('350. Textos prontos: edição e texto novo ficam em state.textos e vão no backup (completo e analítico); "Voltar ao original" desfaz; a mesclagem soma os textos; campos do cartão (anestésico, dente) entram no texto; triancinolona é uso tópico',()=>{const sv=state.textos,svL=structuredClone(tpLocal);try{state.textos={edits:{art:{title:'ART editado',tag:'Prontuário',text:'Texto X'}},custom:[{id:'meu-350',cat:'meus',title:'Meu texto',tag:'WhatsApp',text:'Oi {nome}'}]};const full=backupState('full'),an=backupState('analytic');const okBackup=full.textos.edits.art.text==='Texto X'&&an.textos.custom[0]?.id==='meu-350';const okList=tpById('art').title==='ART editado'&&tpById('art').edited===true&&!!tpById('meu-350');delete state.textos.edits.art;const okReset=tpById('art').title==='ART'&&!tpById('art').edited;const m=tpMerge({edits:{a:{text:'1'}},custom:[{id:'x',text:'x'}]},{edits:{b:{text:'2'}},custom:[{id:'y',text:'y'},null]});const okMerge=Object.keys(m.edits).join()==='a,b'&&m.custom.map(c=>c.id).join()==='x,y'&&m.custom.every(c=>c.cat==='meus');const okMig=migrateState({}).textos.custom.length===0&&migrateState({textos:{custom:[{id:'c',text:'b'},'lixo']}}).textos.custom.length===1;tpLocal.exo={anest:TP_ANEST[2]};tpLocal['enc-endo']={dente:'36'};const okF=tpFillText(tpById('exo')).includes('Articaine 100 (Articaína 4%')&&tpFillText(tpById('enc-endo')).startsWith('Necessita tratamento endodôntico do dente 36.');const okT=tpById('trianc').text.startsWith('USO TÓPICO:');return okBackup&&okList&&okReset&&okMerge&&okMig&&okF&&okT}finally{state.textos=sv;for(const k of Object.keys(tpLocal))delete tpLocal[k];Object.assign(tpLocal,svL)}});
+  await add('351. Relatório em PDF: período anterior para comparar (mês → mês anterior, Q1 → Q3 do ano anterior, ano → ano anterior); a seta só aparece com período anterior com dado, e variação menor que 0,5% vira "igual"',()=>{const p=state.preferences,sv={procPeriod:p.procPeriod,month:p.month,year:p.year,quarter:p.quarter};try{Object.assign(p,{procPeriod:'M',month:'2026-01',year:2026,quarter:1});const m=rpPrevPeriod(procPeriod());p.procPeriod='Q';const q=rpPrevPeriod(procPeriod());p.procPeriod='Y';const y=rpPrevPeriod(procPeriod());
+    return m.months.join()==='2025-12'&&q.label==='Q3/2025'&&q.months[0]==='2025-09'&&y.label==='2025'&&y.months.length===12&&rpDelta(10,null,'x')===''&&rpDelta(10,0,'x')===''&&rpDelta(110,100,'Q2').includes('▲ 10%')&&rpDelta(90,100,'Q2').includes('▼ 10%')&&rpDelta(1002,1000,'Q2').includes('igual')}finally{Object.assign(p,sv)}});
+  await add('352. Relatório em PDF: a prévia monta folhas A4 numeradas ("Página N de N"), cada seção sai conforme a opção marcada, o @page A4 só existe com a prévia aberta, "Esconder nome dos dentistas" troca o nome também no HTML da estatística e fechar devolve a tela',()=>{const sv={...rpOpt},svDn=[rpDn,rpDnPairs],t0=nowISO();try{rpOpen();const ov=document.getElementById('rpOverlay'),pages=ov.querySelectorAll('.rp-page'),n=pages.length;
+    const okPages=n>=1&&pages[n-1].textContent.includes(`Página ${n} de ${n}`)&&!!document.getElementById('rpPageStyle')&&document.body.classList.contains('rp-on');
+    rpOpt.ind=false;rpOpt.grp=false;rpOpt.sx=false;rpRender();const onlyHero=ov.querySelectorAll('.rp-page').length===1&&ov.textContent.includes('Escolha acima o que entra');
+    rpOpt.ind=true;rpRender();const hasInd=ov.textContent.includes('Procedimentos individuais');
+    rpOpt.anon=true;rpSetNamer(['DRA TESTE 352','DR OUTRO']);const an=rpAnonHTML('<td>DRA TESTE 352</td><td>DR OUTRO (referência)</td>')==='<td>Dentista A</td><td>Dentista B (referência)</td>';
+    rpClose();const closed=!document.body.classList.contains('rp-on')&&!document.getElementById('rpPageStyle')&&document.getElementById('rpOverlay').hidden;
+    return okPages&&onlyHero&&hasInd&&an&&closed}finally{Object.assign(rpOpt,sv);[rpDn,rpDnPairs]=svDn;rpClose();state.audit=state.audit.filter(x=>!(x.action==='analysis_report_opened'&&x.at>=t0))}});
     const passed=results.filter(x=>x.pass).length;state.selfTests={at:nowISO(),durationMs:Math.round(performance.now()-started),total:results.length,passed,failed:results.length-passed,results};audit('selftests_run',{passed,total:results.length});refreshAll();return state.selfTests;
 }
 
@@ -3477,7 +3486,8 @@ function procSumBy(rows,f){const m=new Map();for(const r of rows){const k=f(r);m
 function procChipsHTML(roles){const b=procedureRoleBadges(roles).sort((x,y)=>(x.part==='Numerador'?0:1)-(y.part==='Numerador'?0:1));return b.map(x=>`<span class="pr-ic${x.part==='Numerador'?'':' den'}">${esc(x.ind)} ${x.part==='Numerador'?'num':'den'}</span>`).join('')}
 function proceduresHTML(){
   const p=state.preferences,unit=p.unit,source=p.procSource==='group'?'group':'individual',per=procPeriod(),f=procFilters(),stats=p.procView==='stats';
-  const tabs=`<nav class="sx-tabs" role="tablist" aria-label="Procedimentos"><button type="button" role="tab" data-proc-view="overview" aria-selected="${!stats}">Visão geral</button><button type="button" role="tab" data-proc-view="stats" aria-selected="${stats}">Análise estatística</button></nav>`;
+  const head=`<div class="pq-head"><div class="pq-src"><span>${esc(stats?'Análise estatística':sourceLabelForProc(source))}</span><span>${esc(per.label)}</span></div><div class="pq-actions"><button class="btn" type="button" data-rp-open title="Prévia do relatório em folhas A4, para salvar em PDF ou imprimir">${icon('print')}Relatório em PDF</button></div></div>`;
+  const tabs=head+`<nav class="sx-tabs" role="tablist" aria-label="Procedimentos"><button type="button" role="tab" data-proc-view="overview" aria-selected="${!stats}">Visão geral</button><button type="button" role="tab" data-proc-view="stats" aria-selected="${stats}">Análise estatística</button></nav>`;
   if(stats)return tabs+statsHTML();
   const seg=(key,val,label,cur)=>`<button class="pr-sb" data-${key}="${val}" aria-pressed="${cur===val}">${label}</button>`;
   const hasAny=state.snapshots.some(s=>s.profile===(source==='group'?'celk_atividades_grupo':'celk_procedimentos_detalhado'));
@@ -3612,6 +3622,188 @@ function openGroupActivity(ref){
     </div></div>`);
   document.getElementById('drawer').classList.add('pq-drawer-host');
 }
+/* ---------- Relatório da Análise em PDF (v2.65): prévia em folhas A4 e "Salvar como PDF" do navegador ---------- */
+// O relatório é montado em blocos; a prévia mede cada bloco e distribui nas folhas A4 (210 × 297 mm), com cabeçalho,
+// rodapé e "Página X de Y". O PDF sai pela impressão do próprio navegador: nada é enviado para fora do computador.
+// Não leva nome de paciente nem de participante, só contagens. O nome dos dentistas pode virar Dentista A, B, C…
+const rpOpt={ind:true,grp:true,sx:false,anon:false};
+const RP_MM=96/25.4,RP_BODY_MM=254,RP_RUN_MM=10,RP_GAP_MM=4.5;
+const RP_GROUP_COLORS={brush:'#0f9d8a',other:'#2f80ed'};
+function rpPrevPeriod(per){const p=state.preferences,y=Number(p.year),q=Number(p.quarter);
+  if(per.mode==='M'){const {year,month}=parseMonthKey(p.month),mk=month===1?monthKey(year-1,12):monthKey(year,month-1);return {months:[mk],label:fmtMonth(mk,true)}}
+  if(per.mode==='Y')return {months:procMonthsOfYear(y-1),label:String(y-1)};
+  const pq=q===1?3:q-1,py=q===1?y-1:y;return {months:quarterMonths(py,pq),label:`Q${pq}/${py}`}}
+// Indicadores do topo para um conjunto de meses, com os mesmos critérios da Visão geral (pacientes e dias de atendimento sem os filtros).
+function rpKpis(months,f){const byMonth=procCrossByMonth(months),wd=months.filter(mk=>byMonth[mk]);if(!wd.length)return null;
+  const rows=wd.flatMap(mk=>byMonth[mk].cross).filter(c=>(!f.dentist||c.professional===f.dentist)&&(!f.age||c.age===f.age)&&(!f.sex||c.sex===f.sex)),visits=wd.flatMap(mk=>byMonth[mk].agg.visitsList||[]);
+  return {n:wd.length,total:sum(rows.map(r=>r.quantity)),patients:new Set(visits.map(v=>v.patient)).size,visits:visits.length,first:sum(wd.map(mk=>byMonth[mk].agg.firstConsultations)),concl:sum(wd.map(mk=>byMonth[mk].agg.treatmentsConcluded))}}
+// Comparação só quando os dois períodos têm o mesmo número de meses com relatório (senão a diferença engana).
+function rpDelta(cur,prev,label){if(cur==null||prev==null||!prev)return '';const d=100*(cur-prev)/prev,cls=Math.abs(d)<0.5?'eq':d>0?'up':'down';
+  return `<em class="rp-d ${cls}">${cls==='eq'?'=':cls==='up'?'▲':'▼'} ${cls==='eq'?'igual':fmtPct(Math.abs(d),0)} <small>vs ${esc(label)}</small></em>`}
+function rpDonut(parts,center,sub){const S=150,T=24,r=(S-T)/2,c=2*Math.PI*r,live=parts.filter(x=>x[1]>0),tot=sum(live.map(x=>x[1]))||1,gap=live.length>1?1.4:0;let off=0;
+  const segs=live.map(([,v,col])=>{const len=Math.max(0,c*v/tot-gap),s=`<circle r="${r}" cx="${S/2}" cy="${S/2}" fill="none" stroke="${col}" stroke-width="${T}" stroke-dasharray="${len.toFixed(2)} ${(c-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`;off+=c*v/tot;return s}).join('');
+  return `<svg class="rp-donut" viewBox="0 0 ${S} ${S}" role="img" aria-label="${esc(`${center} ${sub}`)}"><g transform="rotate(-90 ${S/2} ${S/2})"><circle r="${r}" cx="${S/2}" cy="${S/2}" fill="none" stroke="#eef0f7" stroke-width="${T}"/>${segs}</g><text x="${S/2}" y="${S/2+3}" text-anchor="middle" class="rp-dn-v">${esc(center)}</text><text x="${S/2}" y="${S/2+19}" text-anchor="middle" class="rp-dn-l">${esc(sub)}</text></svg>`}
+// Colunas empilhadas. W é a largura aproximada em px em que o gráfico aparece, para o texto sair no tamanho certo.
+function rpColumns(cols,{W=340,H=170}={}){const top=18,bot=20,ch=H-top-bot,n=Math.max(1,cols.length),slot=W/n,bw=Math.min(44,slot*.62),max=Math.max(1,...cols.map(c=>c.t));
+  const grid=[.25,.5,.75,1].map(g=>`<line x1="0" x2="${W}" y1="${(top+ch*(1-g)).toFixed(1)}" y2="${(top+ch*(1-g)).toFixed(1)}" class="rp-grid"/>`).join('');
+  const bars=cols.map((c,i)=>{const x=slot*i+(slot-bw)/2,cx=(x+bw/2).toFixed(1);let y=top+ch;
+    const segs=c.parts.filter(q=>q[0]>0).map(([v,col])=>{const h=ch*v/max;y-=h;return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${col}"/>`}).join('');
+    return `<g${c.dim?' opacity=".35"':''}>${segs}<text x="${cx}" y="${(y-5).toFixed(1)}" text-anchor="middle" class="rp-col-v">${c.t?fmtNum(c.t):'—'}</text><text x="${cx}" y="${H-5}" text-anchor="middle" class="rp-col-l${c.sel?' sel':''}">${esc(c.l)}</text></g>`}).join('');
+  return `<svg class="rp-colsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mês a mês">${grid}<line x1="0" x2="${W}" y1="${top+ch}" y2="${top+ch}" class="rp-axis"/>${bars}</svg>`}
+const rpHb=(label,v,max,col,tail='')=>`<div class="rp-hb"><span class="rp-hb-l">${label}</span><span class="rp-hb-t"><i style="width:${max?(100*v/max).toFixed(1):0}%;background:${col}"></i></span><span class="rp-hb-v">${fmtNum(v)}${tail}</span></div>`;
+const rpH2=(title,sub,color='var(--primary)')=>`<h2 class="rp-h2"><i style="background:${color}"></i>${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</h2>`;
+const rpKpi=(label,val,sub,delta='')=>`<div class="rp-kpi"><span>${esc(label)}</span><b>${val}</b><small>${sub}</small>${delta}</div>`;
+let rpDn=d=>d,rpDnPairs=[];
+// Ordem dos dentistas: quem mais produziu no período primeiro, depois os outros que aparecem nos relatórios. A mesma
+// letra vale para o relatório inteiro (procedimentos e análise estatística).
+function rpDentistOrder(per){const byMonth=procCrossByMonth(per.months),tot=new Map(),all=new Set();for(const v of Object.values(byMonth))if(v)for(const c of v.cross){const d=c.professional||'(sem profissional)';tot.set(d,(tot.get(d)||0)+c.quantity)}
+  for(const s of state.snapshots)if(s.profile==='celk_procedimentos_detalhado')for(const d of Object.values(s.dataByMonth||{}))for(const c of d.crossRows||[])if(c.professional)all.add(c.professional);
+  return [...[...tot.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]),...[...all].filter(d=>!tot.has(d)).sort((a,b)=>a.localeCompare(b,'pt-BR'))]}
+function rpSetNamer(list){const pairs=list.filter(d=>d!=='(sem profissional)').map((d,i)=>[d,`Dentista ${String.fromCharCode(65+i%26)}${i>=26?Math.floor(i/26):''}`]),m=new Map(pairs);rpDnPairs=rpOpt.anon?pairs.sort((a,b)=>b[0].length-a[0].length):[];rpDn=d=>rpOpt.anon?m.get(d)??d:d}
+// Troca o nome dos dentistas dentro de um HTML já pronto (resultado da análise estatística).
+function rpAnonHTML(h){let out=String(h??'');for(const [d,a] of rpDnPairs)out=out.split(esc(d)).join(a).split(d).join(a);return out}
+const rpCap=s=>String(s).charAt(0).toUpperCase()+String(s).slice(1);
+function rpStatsResult(){try{const R=sxCurrentResult();return R&&!R.stop?R:null}catch{return null}}
+function rpOngoing(per){const t=new Date(),cur=monthKey(t.getFullYear(),t.getMonth()+1);return per.months.includes(cur)?cur:''}
+function rpIndividualBlocks(per,f){
+  const months=[...new Set([...per.chart,...per.months])],byMonth=procCrossByMonth(months),info=procInfoMap(byMonth),out=[];
+  const rowsOf=(mks,{skipDent=false}={})=>mks.flatMap(mk=>byMonth[mk]?byMonth[mk].cross:[]).filter(c=>(skipDent||!f.dentist||c.professional===f.dentist)&&(!f.age||c.age===f.age)&&(!f.sex||c.sex===f.sex));
+  const withData=per.months.filter(mk=>byMonth[mk]);
+  if(!withData.length)return [{html:`${rpH2('Procedimentos individuais',per.label)}<p class="rp-empty">Nenhum relatório "Procedimentos Detalhado" do CELK para ${esc(per.label)}.</p>`}];
+  const rows=rowsOf(per.months),total=sum(rows.map(r=>r.quantity)),filtered=!!(f.dentist||f.age||f.sex);
+  const visits=withData.flatMap(mk=>byMonth[mk].agg.visitsList||[]),patients=new Set(visits.map(v=>v.patient));
+  const first=sum(withData.map(mk=>byMonth[mk].agg.firstConsultations)),concl=sum(withData.map(mk=>byMonth[mk].agg.treatmentsConcluded));
+  const dRows=rowsOf(per.months,{skipDent:true}),dCat=new Map();for(const r of dRows){const d=r.professional||'(sem profissional)',m=dCat.get(d)||new Map(),c=procCategory(r.procLabel);m.set(c,(m.get(c)||0)+r.quantity);dCat.set(d,m)}
+  const dList=[...dCat.entries()].map(([d,m])=>[d,m,sum([...m.values()])]).sort((a,b)=>b[2]-a[2]),dn=rpDn;
+  // Comparação com o período anterior
+  const prev=rpPrevPeriod(per),pk=rpKpis(prev.months,f),cmp=pk&&pk.n===withData.length?pk:null,dl=(a,b)=>cmp?rpDelta(a,b,prev.label):'';
+  const ongoing=rpOngoing(per);
+  out.push({html:`${rpH2('Procedimentos individuais',[per.label,f.dentist?dn(f.dentist):'',f.age?`${f.age.replace('-','–')} anos`:'',f.sex].filter(Boolean).join(' · '))}
+    <div class="rp-kpis">
+      ${rpKpi('Procedimentos',fmtNum(total),per.mode==='M'?'no mês':`${fmtNum(total/withData.length)} por mês, em média`,dl(total,cmp?.total))}
+      ${rpKpi('Pacientes atendidos',fmtNum(patients.size),`pessoas diferentes${filtered?' · sem os filtros':''}`,dl(patients.size,cmp?.patients))}
+      ${rpKpi('Dias de atendimento',fmtNum(visits.length),'paciente × dia com registro',dl(visits.length,cmp?.visits))}
+      ${rpKpi('Por atendimento',visits.length&&!filtered?fmtNum(total/visits.length,1):'—',filtered?'não se aplica com filtros':'procedimentos em média')}
+      ${rpKpi('Primeiras consultas',fmtNum(first),'1 por pessoa a cada 12 meses (M1)',dl(first,cmp?.first))}
+      ${rpKpi('Tratamentos concluídos',fmtNum(concl),'1 por pessoa a cada 12 meses (M2)',dl(concl,cmp?.concl))}
+    </div>
+    <p class="rp-note">${cmp?`Setas: comparação com ${esc(prev.label)}, período com o mesmo número de meses com relatório.`:pk?`${esc(prev.label)} tem ${pk.n} ${pk.n===1?'mês':'meses'} com relatório e ${esc(per.label)} tem ${withData.length}: sem comparação, para não enganar.`:`Sem relatório de ${esc(prev.label)} para comparar.`}${ongoing?` ${esc(rpCap(MONTHS[parseMonthKey(ongoing).month-1]))} ainda não terminou: os números vão crescer.`:''}${withData.length<per.months.length?` Meses sem relatório: ${esc(per.months.filter(mk=>!byMonth[mk]).map(mk=>MONTHS_SHORT[parseMonthKey(mk).month-1]).join(', '))}.`:''}</p>`});
+  // Destaques
+  const byCat=procSumBy(rows,r=>procCategory(r.procLabel)),byProc=procSumBy(rows,r=>r.procKey),catsOrd=PROC_CATS.filter(([c])=>byCat.get(c)).sort((a,b)=>byCat.get(b[0])-byCat.get(a[0]));
+  const perPat=new Map();for(const v of visits)perPat.set(v.patient,(perPat.get(v.patient)||0)+1);const once=[...perPat.values()].filter(n=>n===1).length,many=[...perPat.values()].filter(n=>n>=4).length;
+  const mTot=per.months.filter(mk=>byMonth[mk]).map(mk=>[mk,sum(rowsOf([mk]).map(r=>r.quantity))]).sort((a,b)=>b[1]-a[1]);
+  const topProc=[...byProc.entries()].sort((a,b)=>b[1]-a[1])[0],ins=[];
+  if(total&&catsOrd.length){const [c,col]=catsOrd[0];ins.push(`<li><i style="background:${col}"></i><span><b>${esc(c)}</b> ${catsOrd.length>1?'foram a maior parte do que foi feito':'foram tudo o que foi feito'}: ${fmtPct(100*byCat.get(c)/total,0)} (${fmtNum(byCat.get(c))} procedimentos)${catsOrd[1]?`, seguidos de ${esc(catsOrd[1][0].toLowerCase())} (${fmtPct(100*byCat.get(catsOrd[1][0])/total,0)})`:''}.</span></li>`)}
+  if(topProc){const nm=info[topProc[0]]?.name||rows.find(r=>r.procKey===topProc[0])?.procLabel||topProc[0];ins.push(`<li><i style="background:${PROC_CAT_COLOR[procCategory(nm)]}"></i><span>O procedimento mais feito foi <b>${esc(nm===nm.toUpperCase()?nm:nm.charAt(0).toLowerCase()+nm.slice(1))}</b>: ${fmtNum(topProc[1])} (${fmtPct(100*topProc[1]/total,0)}).</span></li>`)}
+  if(cmp&&cmp.total){const d=100*(total-cmp.total)/cmp.total;ins.push(`<li><i style="background:${d>=0?'#39b980':'#e15f41'}"></i><span>Em relação a ${esc(prev.label)}, a produção ${Math.abs(d)<0.5?'ficou igual':d>0?`<b>subiu ${fmtPct(d,0)}</b>`:`<b>caiu ${fmtPct(-d,0)}</b>`} (${fmtNum(cmp.total)} → ${fmtNum(total)} procedimentos).</span></li>`)}
+  if(mTot.length>1&&mTot[0][1]){ins.push(`<li><i style="background:#2f80ed"></i><span><b>${esc(rpCap(MONTHS[parseMonthKey(mTot[0][0]).month-1]))}</b> teve a maior produção (${fmtNum(mTot[0][1])}) e ${esc(MONTHS[parseMonthKey(mTot.at(-1)[0]).month-1])} a menor (${fmtNum(mTot.at(-1)[1])})${ongoing&&mTot.at(-1)[0]===ongoing?', que ainda está em andamento':''}.</span></li>`)}
+  if(patients.size)ins.push(`<li><i style="background:var(--primary)"></i><span><b>${fmtPct(100*once/patients.size,0)}</b> dos pacientes vieram uma vez só no período${many?` e ${fmtNum(many)} vieram 4 vezes ou mais`:''}.</span></li>`);
+  if(first)ins.push(`<li><i style="background:#d98a1c"></i><span>Para cada 10 primeiras consultas, <b>${fmtNum(10*concl/first,1)}</b> tratamentos foram concluídos (${fmtNum(concl)} de ${fmtNum(first)}).</span></li>`);
+  if(ins.length)out.push({html:`<section class="rp-card rp-ins"><h3>Destaques</h3><ul>${ins.join('')}</ul></section>`});
+  // O que foi feito + mês a mês
+  const mRows=per.chart.map(mk=>({mk,cat:procSumBy(rowsOf([mk]),r=>procCategory(r.procLabel))}));
+  const cols=mRows.map(x=>({l:MONTHS_SHORT[parseMonthKey(x.mk).month-1],t:sum([...x.cat.values()]),parts:PROC_CATS.map(([c,col])=>[x.cat.get(c)||0,col]),dim:!per.months.includes(x.mk),sel:per.mode==='M'&&per.months.includes(x.mk)}));
+  const wide=per.chart.length>6,donut=`<section class="rp-card"><h3>O que foi feito</h3><div class="rp-donut-wrap">${rpDonut(catsOrd.map(([c,col])=>[c,byCat.get(c),col]),fmtNum(total),'procedimentos')}
+      <table class="rp-leg"><tbody>${catsOrd.map(([c,col])=>`<tr><td><i style="background:${col}"></i>${esc(c)}</td><td class="num">${fmtNum(byCat.get(c))}</td><td class="num rp-mut">${fmtPct(100*byCat.get(c)/total,1)}</td></tr>`).join('')}</tbody></table></div></section>`;
+  const chart=`<section class="rp-card"><h3>Mês a mês <small>${per.mode==='Y'?'no ano':per.mode==='M'?'no quadrimestre, com o mês em destaque':'no quadrimestre'}</small></h3>${rpColumns(cols,{W:wide?660:310,H:wide?190:178})}
+      <div class="rp-legline">${catsOrd.map(([c,col])=>`<span><i style="background:${col}"></i>${esc(c)}</span>`).join('')}</div></section>`;
+  if(wide)out.push({html:donut},{html:chart});else out.push({html:`<div class="rp-two">${donut}${chart}</div>`});
+  // Procedimentos por categoria (um bloco por categoria, para a paginação poder quebrar entre elas)
+  const maxP=Math.max(1,...byProc.values());let firstCat=true;
+  for(const [c,col] of catsOrd){const procs=[...byProc.entries()].filter(([k])=>procCategory(info[k]?.name||rows.find(r=>r.procKey===k)?.procLabel||k)===c).sort((a,b)=>b[1]-a[1]);
+    for(let i=0;i<procs.length;i+=12){const part=procs.slice(i,i+12);
+      out.push({brk:firstCat?'soft':false,html:`${firstCat?rpH2('Procedimentos realizados',`${per.label} · por categoria clínica`):''}<section class="rp-card rp-cat">${i===0?`<div class="rp-cat-h"><i style="background:${col}"></i><b>${esc(c)}</b><small>${procs.length} procedimento${procs.length===1?'':'s'}</small><span>${fmtNum(byCat.get(c))}</span><em>${fmtPct(100*byCat.get(c)/total,1)}</em></div>`:''}
+        ${part.map(([k,q])=>{const it=info[k]||{name:rows.find(r=>r.procKey===k)?.procLabel||k,sigtap:'',roles:[]},roles=procedureRoleBadges(it.roles).map(x=>x.ind).filter((x,j,a)=>a.indexOf(x)===j);
+          return `<div class="rp-prow"><span class="rp-pn"><b>${esc(it.name)}</b><small>${it.sigtap?`<span class="mono">${esc(it.sigtap)}</span>`:''}${roles.length?` · entra em ${esc(roles.join(', '))}`:''}</small></span><span class="rp-hb-t"><i style="width:${(100*q/maxP).toFixed(1)}%;background:${col}"></i></span><span class="rp-hb-v">${fmtNum(q)}</span><span class="rp-hb-p">${fmtPct(100*q/total,1)}</span></div>`}).join('')}</section>`});
+      firstCat=false}}
+  // Por dentista
+  if(dList.length){const dPat=procPatientsByDentist(per.months,byMonth,{age:f.age,sex:f.sex}),dMax=Math.max(1,...dList.map(x=>x[2]));
+    out.push({html:`<section class="rp-card"><h3>Por dentista <small>${esc(per.label)}${f.dentist?' · todos os dentistas, para comparar':''}</small></h3>
+      ${dList.map(([d,m,t])=>`<div class="rp-drow${f.dentist&&f.dentist!==d?' dim':''}"><b>${esc(dn(d))}</b><span class="rp-hb-t"><span class="rp-stack" style="width:${(100*t/dMax).toFixed(1)}%">${PROC_CATS.map(([c,col])=>m.get(c)?`<i style="width:${(100*m.get(c)/t).toFixed(2)}%;background:${col}"></i>`:'').join('')}</span></span><span class="rp-hb-v">${fmtNum(t)}<small>proced.</small></span><span class="rp-hb-v">${dPat.any?fmtNum(dPat.by.get(d)?.size||0):'—'}<small>atendim.</small></span></div>`).join('')}
+      <p class="rp-note">Atendimentos são dias de atendimento: o mesmo paciente em outro dia conta de novo; vários procedimentos no mesmo dia contam uma vez.</p></section>`})}
+  // Pacientes
+  const mAgg=per.chart.map(mk=>[mk,byMonth[mk]?.agg,sum(rowsOf([mk]).map(r=>r.quantity))]),mx=k=>Math.max(1,...mAgg.map(([,a,t])=>k==='t'?t:k==='v'?(a?.visitsList||[]).length:a?.[k]||0));
+  const cell=(v,max,col)=>v==null?'<td class="num rp-mut">—</td>':`<td class="rp-bc"><span><i style="width:${(100*v/max).toFixed(1)}%;background:${col}"></i></span><b>${fmtNum(v)}</b></td>`;
+  const mxF=mx('firstConsultations'),mxV=mx('v'),mxC=mx('treatmentsConcluded'),mxT=mx('t');
+  out.push({html:`${rpH2('Pacientes',`${per.label}${filtered?' · sem os filtros de dentista, idade e sexo':''}`,'#2f80ed')}<section class="rp-card"><table class="rp-tbl"><thead><tr><th>Mês</th><th>Primeiras consultas</th><th>Dias de atendimento</th><th>Tratamentos concluídos</th><th>Procedimentos${filtered?' (com filtros)':''}</th></tr></thead><tbody>
+    ${mAgg.map(([mk,a,t])=>`<tr class="${per.months.includes(mk)?'':'rp-dim'}"><td>${esc(fmtMonth(mk,true))}</td>${a?cell(a.firstConsultations,mxF,'#7551e9')+cell((a.visitsList||[]).length,mxV,'#2f80ed')+cell(a.treatmentsConcluded,mxC,'#39b980')+cell(t,mxT,'#8a8fab'):'<td class="num rp-mut" colspan="4">sem relatório</td>'}</tr>`).join('')}
+    <tr class="rp-tot"><td>Total ${esc(per.mode==='M'?'do mês':per.mode==='Q'?'do quadrimestre':'do ano')}</td><td class="num">${fmtNum(first)}</td><td class="num">${fmtNum(visits.length)}</td><td class="num">${fmtNum(concl)}</td><td class="num">${fmtNum(total)}</td></tr></tbody></table>
+    <p class="rp-note">Primeira consulta e tratamento concluído contam 1 vez por pessoa a cada 12 meses, como em M1 e M2.</p></section>`});
+  const dist=[['1 vez',1,1],['2 a 3 vezes',2,3],['4 a 6 vezes',4,6],['7 ou mais',7,Infinity]].map(([l,a,b])=>[l,[...perPat.values()].filter(n=>n>=a&&n<=b).length]),distMax=Math.max(1,...dist.map(x=>x[1]));
+  const ageRows=rowsOf(per.months).filter(r=>r.age),ages=procSumBy(ageRows,r=>r.age),ageMax=Math.max(1,...ages.values()),sx=procSumBy(rows.filter(r=>r.sex),r=>r.sex),sF=sx.get('Feminino')||0,sM=sx.get('Masculino')||0,sxT=sF+sM;
+  out.push({html:`<div class="rp-three">
+    <section class="rp-card"><h3>Quantas vezes cada um veio</h3>${dist.map(([l,v])=>rpHb(esc(l),v,distMax,'var(--primary)')).join('')}${patients.size?`<p class="rp-note">${fmtNum(patients.size)} pacientes no período.</p>`:''}</section>
+    <section class="rp-card"><h3>Idade <small>procedimentos</small></h3>${PROC_AGE_BANDS.map(a=>rpHb(`${a.replace('-','–')} anos`,ages.get(a)||0,ageMax,'#2f80ed')).join('')}</section>
+    <section class="rp-card"><h3>Sexo <small>procedimentos</small></h3>${sxT?`<div class="rp-sex"><div><b style="color:#d9486a">${fmtPct(100*sF/sxT,0)}</b><small>Feminino · ${fmtNum(sF)}</small></div><div><b style="color:#2f80ed">${fmtPct(100*sM/sxT,0)}</b><small>Masculino · ${fmtNum(sM)}</small></div></div><div class="rp-sexbar"><i style="width:${(100*sF/sxT).toFixed(1)}%;background:#d9486a"></i><i style="width:${(100*sM/sxT).toFixed(1)}%;background:#2f80ed"></i></div>`:'<p class="rp-note">Sem sexo no relatório.</p>'}</section>
+  </div>`});
+  return out;
+}
+function rpGroupBlocks(per){
+  const acts=groupActivitiesFor(per.months);
+  if(!acts.length)return [{brk:'soft',html:`${rpH2('Atividades coletivas',per.label,RP_GROUP_COLORS.brush)}<p class="rp-empty">Nenhuma atividade em grupo do CELK em ${esc(per.label)}.</p>`}];
+  const brush=acts.filter(a=>a.brush),hasDetail=acts.some(a=>a.detail),nAct=sum(acts.map(a=>a.activitiesCount||1)),part=sum(acts.map(a=>a.total||0)),elig=sum(brush.map(a=>a.eligible||0)),alt=sum(acts.map(a=>a.altered||0)),out=[];
+  out.push({brk:'soft',html:`${rpH2('Atividades coletivas',per.label,RP_GROUP_COLORS.brush)}<div class="rp-kpis rp-k4">
+    ${rpKpi('Atividades',fmtNum(nAct),`${fmtNum(brush.length)} escovaç${brush.length===1?'ão':'ões'} · ${fmtNum(nAct-brush.length)} outra${nAct-brush.length===1?'':'s'}`)}
+    ${rpKpi('Participantes',hasDetail?fmtNum(part):'—',hasDetail?'somando todas as atividades':'o PDF não traz participantes')}
+    ${rpKpi('Escovação supervisionada',fmtNum(elig),'6 a 11 anos · M3 e B4')}
+    ${rpKpi('Avaliação alterada',hasDetail?fmtNum(alt):'—',hasDetail?'crianças para chamar para consulta':'só o CSV traz esse dado')}</div>`});
+  const ages={},sx={F:0,M:0};for(const a of acts){for(const [k,v] of Object.entries(a.ages||{}))ages[k]=(ages[k]||0)+v;sx.F+=a.sex?.F||0;sx.M+=a.sex?.M||0}
+  const ageMax=Math.max(1,...Object.values(ages)),sxT=sx.F+sx.M;
+  const cols=per.chart.map(mk=>{const l=groupActivitiesFor([mk]),b=sum(l.filter(a=>a.brush).map(a=>a.activitiesCount||1)),o=sum(l.filter(a=>!a.brush).map(a=>a.activitiesCount||1));return {l:MONTHS_SHORT[parseMonthKey(mk).month-1],t:b+o,parts:[[b,RP_GROUP_COLORS.brush],[o,RP_GROUP_COLORS.other]],dim:!per.months.includes(mk),sel:per.mode==='M'&&per.months.includes(mk)}});
+  out.push({html:`<div class="rp-two">
+    <section class="rp-card"><h3>Mês a mês <small>atividades</small></h3>${rpColumns(cols,{W:310,H:170})}<div class="rp-legline"><span><i style="background:${RP_GROUP_COLORS.brush}"></i>Escovação supervisionada</span><span><i style="background:${RP_GROUP_COLORS.other}"></i>Outras atividades</span></div></section>
+    <section class="rp-card"><h3>Quem participou</h3>${sxT?`${PROC_AGE_BANDS.map(a=>rpHb(`${a.replace('-','–')} anos`,ages[a]||0,ageMax,'#2f80ed')).join('')}<div class="rp-sexbar"><i style="width:${(100*sx.F/sxT).toFixed(1)}%;background:#d9486a"></i><i style="width:${(100*sx.M/sxT).toFixed(1)}%;background:#2f80ed"></i></div><p class="rp-note">Feminino ${fmtPct(100*sx.F/sxT,0)} (${fmtNum(sx.F)}) · Masculino ${fmtPct(100*sx.M/sxT,0)} (${fmtNum(sx.M)})</p>`:'<p class="rp-note">Idade e sexo só vêm no CSV.</p>'}</section></div>`});
+  const name=a=>String(a.subject||'').replace(/^Escova[cç][aã]o Supervisionada\s*-\s*/i,'').replace(/^sa[úu]de bucal$/i,'Saúde bucal')||'(sem assunto)';
+  const head='<thead><tr><th>Data</th><th>Atividade</th><th>Local</th><th class="num">Participantes</th><th class="num">6–11 anos</th><th class="num">Alterada</th></tr></thead>';
+  for(let i=0;i<acts.length;i+=16){const part=acts.slice(i,i+16);
+    out.push({html:`${i===0?`<h3 class="rp-h3">Atividades do período <small>${fmtNum(acts.length)} registro${acts.length===1?'':'s'} · sem nome dos participantes</small></h3>`:''}<table class="rp-tbl rp-atbl">${head}<tbody>${part.map(a=>`<tr><td class="nowrap">${esc(a.date||fmtMonth(a.mk))}</td><td><i class="rp-dot" style="background:${a.brush?RP_GROUP_COLORS.brush:RP_GROUP_COLORS.other}"></i>${esc(a.brush&&name(a)!==a.subject?`Escovação · ${name(a)}`:name(a))}</td><td>${esc(a.local||'—')}</td><td class="num">${a.total!=null?fmtNum(a.total):'—'}</td><td class="num">${a.brush?fmtNum(a.eligible||0):'—'}</td><td class="num">${a.altered!=null?fmtNum(a.altered):'—'}</td></tr>`).join('')}</tbody></table>`})}
+  out.push({html:`<p class="rp-note">Só as crianças de 6 a 11 anos (até a véspera de completar 12) das escovações entram no numerador de M3 e B4. Os nomes de quem teve avaliação alterada ficam só no app.</p>`});
+  return out;
+}
+function rpStatsBlocks(){const R=rpStatsResult();if(!R)return [];const an=rpAnonHTML,sub=an(sxResultText(R).split('\n')[1]||'');
+  const out=[{brk:'soft',html:`${rpH2('Análise estatística',sub,'#786fa6')}<section class="rp-card rp-sx"><h3 class="rp-sx-t">${an(esc(R.title))}</h3><div class="sx-verdict ${R.sig==null?'na':R.sig?'yes':'no'}">${an(R.verdict)}</div><div class="sx-stats">${R.stats.map(([v,l])=>`<div class="sx-stat"><b>${an(esc(v))}</b><span>${an(esc(l))}</span></div>`).join('')}</div>${R.warn?`<div class="sx-warn">${an(R.warn)}</div>`:''}</section>`}];
+  if(R.viz)out.push({html:`<section class="rp-card rp-sx">${an(R.viz)}</section>`});
+  if(R.how?.length)out.push({html:`<section class="rp-card rp-sx rp-how"><h3>Como ler o resultado</h3><ul>${R.how.map(h=>`<li>${h}</li>`).join('')}</ul><p class="rp-note">Resultados mostram associação, não causa.</p></section>`});
+  return out;
+}
+function rpMeta(){const p=state.preferences,per=procPeriod();return {per:per.label,unit:p.unit||'Todas as unidades',at:fmtDateTime(new Date()),mode:per.mode}}
+function rpBlocks(){const per=procPeriod(),f=procFilters(),m=rpMeta(),blocks=[];rpSetNamer(rpDentistOrder(per));
+  const parts=[rpOpt.ind&&'procedimentos individuais',rpOpt.grp&&'atividades coletivas',rpOpt.sx&&rpStatsResult()&&'análise estatística'].filter(Boolean);
+  blocks.push({html:`<header class="rp-hero"><div class="rp-hero-ic" data-icon="tooth"></div><div class="rp-hero-t"><span>Relatório da Análise · Saúde Bucal</span><h1>${esc(per.mode==='M'?'Produção do mês':per.mode==='Q'?'Produção do quadrimestre':'Produção do ano')}</h1><p>${esc(m.per)} · ${esc(m.unit)}</p></div>
+    <dl><div><dt>Conteúdo</dt><dd>${esc(parts.length?parts.join(', ').replace(/^./,c=>c.toUpperCase()):'—')}</dd></div><div><dt>Fonte</dt><dd>CELK · Procedimentos Detalhado e Atividades em Grupo</dd></div><div><dt>Gerado em</dt><dd>${esc(m.at)}</dd></div></dl></header>`});
+  if(rpOpt.ind)blocks.push(...rpIndividualBlocks(per,f));
+  if(rpOpt.grp)blocks.push(...rpGroupBlocks(per));
+  if(rpOpt.sx)blocks.push(...rpStatsBlocks());
+  if(blocks.length===1)blocks.push({html:'<p class="rp-empty">Escolha acima o que entra no relatório.</p>'});
+  if(blocks[1])blocks[1].brk=false;
+  return blocks;
+}
+// Distribui os blocos nas folhas: mede cada um na largura útil da folha (182 mm) e começa folha nova quando não cabe.
+// Seção nova (brk 'soft') só começa noutra folha se a atual já passou da metade, para não gastar papel.
+function rpPaginate(blocks,meas){meas.innerHTML=blocks.map(b=>`<div class="rp-blk">${b.html}</div>`).join('');hydrateIcons(meas);
+  const hs=[...meas.children].map(el=>el.getBoundingClientRect().height),gap=RP_GAP_MM*RP_MM,cap=pi=>(RP_BODY_MM+(pi===0?RP_RUN_MM:0))*RP_MM,pages=[];let used=0;
+  blocks.forEach((b,i)=>{let pg=pages.at(-1);const c=cap(pages.length-1),brk=b.brk===true||(b.brk==='soft'&&used>c*.5);if(!pg||(pg.length&&(brk||used+gap+hs[i]>c))){pages.push(pg=[]);used=0}used+=(pg.length?gap:0)+hs[i];pg.push(i)});
+  meas.innerHTML='';return pages}
+function rpRender(){const ov=document.getElementById('rpOverlay');if(!ov)return;const blocks=rpBlocks(),m=rpMeta(),pages=rpPaginate(blocks,ov.querySelector('.rp-measure')),n=pages.length;
+  const wrap=ov.querySelector('.rp-pages');wrap.innerHTML=pages.map((pg,pi)=>`<section class="rp-page${pi===0?' rp-first':''}" aria-label="Página ${pi+1} de ${n}">${pi?`<div class="rp-run"><b>Relatório da Análise · Saúde Bucal</b><span>${esc(m.per)} · ${esc(m.unit)}</span></div>`:''}<div class="rp-body">${pg.map(i=>`<div class="rp-blk">${blocks[i].html}</div>`).join('')}</div><footer class="rp-foot"><span>Acompanhamento Odontológico v${APP_VERSION} · gerado em ${esc(m.at)} · prévia calculada dos relatórios do CELK, não homologada</span><b>Página ${pi+1} de ${n}</b></footer></section>`).join('');
+  hydrateIcons(wrap);const info=ov.querySelector('#rpInfo');if(info)info.textContent=`${m.per} · ${n} página${n===1?'':'s'} A4`;rpZoom()}
+function rpZoom(){const ov=document.getElementById('rpOverlay');if(!ov)return;const w=ov.querySelector('.rp-scroll')?.clientWidth||window.innerWidth;ov.style.setProperty('--rpz',String(Math.min(1,Math.max(.3,(w-24)/(210*RP_MM)))))}
+function rpOpen(){const hasSx=!!rpStatsResult(),p=state.preferences;rpOpt.sx=hasSx&&p.procView==='stats';if(document.getElementById('drawerBackdrop')?.classList.contains('open'))closeDrawer();
+  let ov=document.getElementById('rpOverlay');if(!ov){ov=document.createElement('div');ov.id='rpOverlay';ov.className='rp-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Relatório da Análise em PDF');document.body.appendChild(ov)}
+  const opt=(k,label,dis=false,hint='')=>`<label class="rp-opt${dis?' off':''}"${hint?` title="${esc(hint)}"`:''}><input type="checkbox" data-rp-opt="${k}"${rpOpt[k]&&!dis?' checked':''}${dis?' disabled':''}><span>${esc(label)}</span></label>`;
+  ov.innerHTML=`<div class="rp-bar"><div class="rp-bar-t"><b>Relatório em PDF · prévia</b><span id="rpInfo"></span></div>
+    <div class="rp-opts" role="group" aria-label="O que entra no relatório">${opt('ind','Procedimentos individuais')}${opt('grp','Atividades coletivas')}${opt('sx','Análise estatística',!hasSx,hasSx?'':'Monte um teste na aba Análise estatística para ele entrar no relatório.')}${opt('anon','Esconder nome dos dentistas')}</div>
+    <div class="rp-acts"><button class="btn" type="button" data-rp-close>Fechar</button><button class="btn primary" type="button" data-rp-print><span data-icon="print"></span>Salvar PDF</button></div>
+    <p class="rp-tip">Na janela de impressão, escolha <b>Salvar como PDF</b> como destino. O período e os filtros são os da página Análise.</p></div>
+    <div class="rp-scroll"><div class="rp-doc rp-pages"></div></div><div class="rp-doc rp-measure" aria-hidden="true"></div>`;
+  hydrateIcons(ov);document.body.classList.add('rp-on');rpPageStyle(true);ov.hidden=false;rpRender();ov.querySelector('[data-rp-print]')?.focus();audit('analysis_report_opened',{period:procPeriod().label})}
+function rpClose(){const ov=document.getElementById('rpOverlay');if(ov){ov.hidden=true;ov.innerHTML=''}document.body.classList.remove('rp-on');rpPageStyle(false)}
+// @page só enquanto a prévia está aberta: a impressão comum das outras páginas continua com a margem padrão.
+function rpPageStyle(on){let s=document.getElementById('rpPageStyle');if(!on){s?.remove();return}if(!s){s=document.createElement('style');s.id='rpPageStyle';s.textContent='@page{size:A4;margin:0}';document.head.appendChild(s)}}
+function rpFileName(){const p=state.preferences,per=procPeriod(),pl=per.mode==='M'?p.month:per.mode==='Q'?`${p.year}-Q${p.quarter}`:String(p.year);return `Relatorio-Analise-${pl}${p.unit?`-${sxSlug(p.unit)}`:''}`}
+function rpPrint(){const t=document.title,restore=()=>{document.title=t;window.removeEventListener('afterprint',restore)};document.title=rpFileName();window.addEventListener('afterprint',restore);audit('analysis_report_printed',{period:procPeriod().label,parts:Object.entries(rpOpt).filter(([,v])=>v).map(([k])=>k)});window.print();setTimeout(restore,1500)}
+function rpClick(ev){const el=ev.target.closest('[data-rp-open],[data-rp-close],[data-rp-print]');if(!el)return;if(el.hasAttribute('data-rp-open'))return rpOpen();if(el.hasAttribute('data-rp-close'))return rpClose();return rpPrint()}
+function rpChange(ev){const k=ev.target?.dataset?.rpOpt;if(!k||!(k in rpOpt))return;rpOpt[k]=ev.target.checked;rpRender()}
 function sourceLabelForProc(source){return source==='group'?'CELK · atividades em grupo':'CELK · procedimentos detalhados'}
 function fullYearProcedureOptions(year,unit){return aggregateProcedureYear(year,unit).procedureCounts.map(p=>p.descriptionNormalized).sort((a,b)=>a.localeCompare(b,'pt-BR'))}
 function procLabelFor(key,year,unit){const p=aggregateProcedureYear(year,unit).procedureCounts.find(x=>x.descriptionNormalized===key);return p?(p.descriptionOriginal||p.descriptionNormalized):key}
@@ -5616,7 +5808,7 @@ function setupEvents(){
     if(el.hasAttribute('data-clear-browser'))return openClearBrowserModal();if(el.hasAttribute('data-clear-with-backup')){localSave.pendingClearAfterBackup=true;return openBackupModal()}if(el.hasAttribute('data-clear-no-backup')){if(el.dataset.armed!=='1'){el.dataset.armed='1';el.textContent='Confirmar: apagar sem backup';return}return clearBrowserData()}
     if(el.hasAttribute('data-create-backup'))return createBackupFromModal();if(el.hasAttribute('data-restore-backup'))return document.getElementById('backupInput').click();if(el.hasAttribute('data-unlock-backup'))return processPendingBackup(document.getElementById('restorePassword')?.value||'');
   });
-  document.getElementById('importBtn').onclick=()=>document.getElementById('fileInput').click();document.getElementById('fileInput').onchange=e=>importFiles(e.target.files);document.getElementById('backupBtn').onclick=openBackupModal;document.getElementById('printBtn').onclick=()=>window.print();document.getElementById('saveBtn').onclick=openBackupModal;
+  document.getElementById('importBtn').onclick=()=>document.getElementById('fileInput').click();document.getElementById('fileInput').onchange=e=>importFiles(e.target.files);document.getElementById('backupBtn').onclick=openBackupModal;document.getElementById('printBtn').onclick=()=>activeView==='procedures'?rpOpen():window.print();document.getElementById('saveBtn').onclick=openBackupModal;
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&localSave.timer)saveToBrowserNow()});
   window.addEventListener('resize',debounce(tpClamp,150));window.addEventListener('beforeunload',ev=>{if(localSave.enabled&&!localSave.error){if(localSave.timer)saveToBrowserNow();return}if(!state.dirty)return;ev.preventDefault();ev.returnValue='Há alterações não salvas. Nada é gravado pelo navegador — exporte um backup antes de sair, ou você perde tudo.';return ev.returnValue});
   document.getElementById('backupInput').onchange=e=>{pendingBackupFile=e.target.files[0]||null;e.target.value='';if(pendingBackupFile)processPendingBackup()};
@@ -5625,6 +5817,7 @@ function setupEvents(){
   document.addEventListener('change',e=>{if(e.target.hasAttribute('data-autosave-toggle'))return setAutosave(e.target.checked);if(e.target.dataset.toggleEncerrada)return toggleGestacaoEncerrada(e.target.dataset.toggleEncerrada);if(e.target.matches('.preg-filter')){state.preferences[e.target.dataset.pregFilter]=e.target.value;queueSave();refreshAll()}if(e.target.id==='sourceMode')updatePreference('sourceMode',e.target.value);if(e.target.id==='settingsTarget'||e.target.id==='targetScore')updatePreference('targetScore',clamp(Number(e.target.value),0,100));
     if(e.target.hasAttribute('data-proc-dentist-sel')){state.preferences.procDentist=e.target.value;queueSave();refreshAll()}
   });
+  document.addEventListener('click',rpClick);document.addEventListener('change',rpChange);window.addEventListener('resize',debounce(rpZoom,120));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('rp-on'))rpClose()});
   document.addEventListener('click',sxClick);document.addEventListener('change',sxChange);document.addEventListener('click',pseClick);document.addEventListener('click',pregPhoneClick);document.addEventListener('change',pseChange);document.addEventListener('input',debounce(pseInput,250));
   document.addEventListener('click',tpClick);document.addEventListener('input',tpInput);document.addEventListener('change',tpInput);document.addEventListener('click',cdClick);document.addEventListener('input',debounce(cdInput,200));document.addEventListener('click',crClick);document.addEventListener('change',crChange);document.addEventListener('input',debounce(crInput,250));document.addEventListener('click',idClick);document.addEventListener('click',bfClick);document.addEventListener('input',debounce(bfInput,250));document.addEventListener('change',idChange);document.addEventListener('input',debounce(idInput,250));document.addEventListener('click',rkClick);document.addEventListener('click',trClick);document.addEventListener('input',debounce(trInput,150));document.addEventListener('change',rkChange);document.addEventListener('input',debounce(rkInput,250));document.addEventListener('keydown',rkKey);
   document.addEventListener('input',e=>{if(['ovPop','ovEsf','ovDent','ovDenManual'].includes(e.target.id))ovLivePreview(e.target)});

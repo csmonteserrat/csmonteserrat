@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## Versão 2.65
+
+- **Relatório em PDF na página Análise.** O botão "Relatório em PDF" (e o ícone da impressora, quando a Análise está aberta) abre uma prévia em folhas A4; "Salvar PDF" usa a impressão do navegador ("Salvar como PDF"). O arquivo sai com o nome do período e da unidade.
+  - **Capa** com período, unidade, conteúdo, fonte e data de geração.
+  - **Procedimentos individuais:** 6 indicadores (procedimentos, pacientes, dias de atendimento, por atendimento, primeiras consultas e tratamentos concluídos) com ▲/▼ em relação ao período anterior, quando os dois têm o mesmo número de meses com relatório; **Destaques** automáticos (categoria e procedimento mais feitos, variação da produção, mês de maior e menor produção, quem veio uma vez só, tratamentos concluídos a cada 10 primeiras consultas); rosca por categoria clínica; colunas mês a mês; procedimentos por categoria com SIGTAP e indicador; por dentista; pacientes por mês com barras, frequência, idade e sexo.
+  - **Atividades coletivas:** indicadores, mês a mês (escovação × outras), quem participou e a lista das atividades, sem o nome dos participantes.
+  - **Análise estatística:** o teste montado na aba entra com o veredito, os números, o gráfico e "Como ler o resultado".
+  - **Esconder nome dos dentistas:** Dentista A, B, C… no relatório inteiro, inclusive no resultado da estatística.
+  - Paginação automática com "Página X de Y"; seção nova só vai para outra folha quando a atual já passou da metade. A margem A4 sem bordas vale só enquanto a prévia está aberta: a impressão das outras páginas não muda.
+  - Usa o período e os filtros da Análise. Nada sai do computador e o relatório não leva nome de paciente.
+- 2 testes internos novos (352 no total).
+
 ## Versão 2.64
 
 - **Nova aba Textos prontos** (menu Ferramentas, e em "Mais" no celular). Mensagens de WhatsApp, evoluções, receitas e orientações do dia a dia, prontas para copiar com um clique.

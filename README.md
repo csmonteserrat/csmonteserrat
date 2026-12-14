@@ -1,4 +1,4 @@
-# Acompanhamento Odontológico · versão 2.64
+# Acompanhamento Odontológico · versão 2.65
 
 Ferramenta estática para leitura de relatórios do CELK e consolidados do Metabase, com organização mensal e quadrimestral dos indicadores municipais, federais e 2I de gestantes.
 
@@ -53,6 +53,18 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
 - **Baixar dados para análise** gera o CSV (separado por ";", UTF-8) com as variáveis do período e subgrupo da tela, mais um script R com o dicionário das variáveis e o código que refaz o teste. Por padrão, o nome dos dentistas vira Dentista A, B, C…
 - A explicação de cada variável (de que coluna do relatório vem e como é calculada) está em [docs/analise-estatistica-variaveis.md](docs/analise-estatistica-variaveis.md).
 - Arquivos importados antes da versão 2.28 não têm os dados por pessoa: importe de novo para que entrem na análise.
+
+### Relatório em PDF (página Análise)
+
+- O botão **Relatório em PDF** (no topo da página Análise, ou o ícone da impressora quando a Análise está aberta) abre uma **prévia em folhas A4**. **Salvar PDF** chama a impressão do navegador: escolha "Salvar como PDF" como destino. O arquivo já sai com o nome `Relatorio-Analise-<período>-<unidade>`.
+- Usa o período e os filtros da página Análise (mês, quadrimestre ou ano; dentista, idade e sexo).
+- O que entra, marcado na prévia:
+  - **Procedimentos individuais**: capa, 6 indicadores com a comparação com o período anterior (▲/▼, só quando os dois períodos têm o mesmo número de meses com relatório), **Destaques** escritos automaticamente, rosca do que foi feito, colunas mês a mês, procedimentos por categoria clínica (SIGTAP e em que indicador entra), por dentista e pacientes (tabela por mês com barras, quantas vezes cada um veio, idade e sexo).
+  - **Atividades coletivas**: indicadores, mês a mês, quem participou e a lista das atividades (sem o nome dos participantes).
+  - **Análise estatística**: o resultado do teste montado na aba Análise estatística (veredito, números, gráfico e "Como ler").
+  - **Esconder nome dos dentistas**: vira Dentista A, B, C… no relatório inteiro, inclusive no resultado da estatística.
+- Os blocos são distribuídos nas folhas sozinhos, com "Página X de Y", cabeçalho e rodapé. Seção nova só começa em outra folha quando a atual já passou da metade.
+- Nada sai do computador: o PDF é gerado pelo próprio navegador. O relatório não leva nome de paciente nem de participante, só contagens.
 
 ## PSE (avaliações nas escolas)
 
