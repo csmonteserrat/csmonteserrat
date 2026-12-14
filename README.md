@@ -1,4 +1,4 @@
-# Acompanhamento Odontológico · versão 2.68
+# Acompanhamento Odontológico · versão 2.69
 
 Ferramenta estática para leitura de relatórios do CELK e consolidados do Metabase, com organização mensal e quadrimestral dos indicadores municipais, federais e 2I de gestantes.
 
@@ -30,9 +30,13 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
 ## Indicadores municipais e federais
 
 - As páginas **Municipal** (M1–M5) e **Federal** (B1–B6) mostram o quadrimestre numa matriz: uma linha por indicador, os 4 meses, o resultado do quadrimestre e o que falta. Clicar numa linha abre a gaveta com a conta, o mês a mês e o que entrou no numerador e no denominador.
-- **Resultado do quadrimestre**:
-  - M1, M3, B1 e B4: média dos 4 meses (mês sem dado conta como 0%). O denominador é de população, então não se soma mês a mês.
-  - Os demais: soma dos numeradores e dos denominadores dos meses com dado. Na leitura federal é um cálculo de conveniência, porque as Notas não definem como consolidar o quadrimestre.
+- **Municipal: IMAPS da Saúde Bucal**, com a mesma conta da aba Saúde Bucal do chamada-monte-serrat, que bate com o painel Monitora APS. Metas, cortes e pesos da regra PORTARIA_2026_S2 da planilha "Como é calculado o IMAPS" da SMS.
+  - O resultado do quadrimestre é o numerador dos 4 meses ÷ o denominador do quadrimestre (para M1 e M3, o do último mês do quadrimestre com valor confirmado). Não é a média dos meses.
+  - M1: pessoas com primeira consulta; cada pessoa conta uma vez com o mesmo dentista em 12 meses, contados da conclusão do tratamento ou, sem conclusão, da primeira consulta. M2: lançamentos de tratamento concluído ÷ pessoas do M1. M3: cada criança de 6 a 12 anos uma vez no quadrimestre, em atividade com a prática "Escovação dental supervisionada". M4: preventivos ÷ lista da Nota B5, sem a "Orientação em higiene bucal" do CELK. M5: ART ÷ restaurações mais ART.
+  - Corte e meta: M1 2% e 4%, M2 25% e 50%, M3 10% e 20%, M4 20% e 40%, M5 4% e 8%, M6 vínculo 30% e 100%, M7 SUS como Escola 30% e 100% (peso 0,5), M8 Bolsa Família 40% e 80%. Pontos: o peso inteiro na meta, resultado ÷ meta × peso entre o corte e a meta, 0 abaixo do corte. IMAPS = soma dos pontos ÷ soma dos pesos considerados × 100; o mínimo para o incentivo é 65.
+  - Vínculo, SUS como Escola e Bolsa Família são informados por quadrimestre no card do IMAPS. M1, M3 e vínculo ficam fora da conta até ter o número; SUS como Escola e Bolsa Família sem valor contam 0.
+  - No recorte do mês, M1 e M3 usam ¼ da meta e do corte do quadrimestre.
+- **Federal**: B1 e B4 pela média dos 4 meses (mês sem dado conta como 0%); os demais somando numeradores e denominadores dos meses com dado. É um cálculo de conveniência, porque as Notas não definem como consolidar o quadrimestre.
 - B1, B2, B4, B5 e B6 usam os mesmos números de M1, M2, M3, M4 e M5; muda só a faixa. M4 e B5 usam no denominador a lista de 28 códigos SIGTAP da Nota B5. B3 usa a lista de códigos da Nota B3.
 - Na página Federal, "Para subir de faixa" mostra quantos procedimentos faltam para a próxima faixa. Na B3 (exodontia), a ferramenta nunca recomenda produzir exodontias: mostra quanto o restante da produção precisaria crescer.
 

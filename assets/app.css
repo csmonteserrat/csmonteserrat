@@ -1424,3 +1424,13 @@ body.rp-on{overflow:hidden}
 .sx-mini-l{margin:6px 0 0;padding-left:18px;display:grid;gap:4px;font-size:12.5px;color:var(--muted)}
 .sx-mini-l b{color:var(--text);font-weight:650}
 @media (max-width:760px){.sx-fd{grid-template-columns:minmax(0,1fr) auto;gap:8px 10px}.sx-str{grid-column:1/-1;grid-template-columns:repeat(3,22px) auto;justify-content:start;align-items:center}.sx-str small{grid-column:auto;text-align:left;margin-left:4px}}
+
+/* IMAPS da Saúde Bucal (v2.69) */
+.imaps-card .ov-panel-h{gap:10px;flex-wrap:wrap}
+.imaps-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 16px 10px}
+.imaps-top .ov-line{flex:1 1 260px}
+.imaps-tbl{font-size:12px}
+.imaps-tbl td,.imaps-tbl th{padding:7px 10px}
+.imaps-tbl td:first-child{white-space:normal}
+.imaps-notes{margin:6px 16px 14px;padding-left:18px;display:grid;gap:4px;font-size:11.5px;color:var(--muted)}
+@media print{.imaps-card [data-imaps-extras]{display:none}}

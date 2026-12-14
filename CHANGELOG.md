@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## Versão 2.69
+
+- **Indicadores municipais com o cálculo do IMAPS do chamada-monte-serrat** (aba Saúde Bucal), que bate com o painel Monitora APS da SMS. Conferido com os relatórios do CS Saco Grande: os três quadrimestres de 2026 dão os mesmos números nos dois sistemas.
+  - **Quadrimestre = numerador dos 4 meses ÷ denominador do quadrimestre**, não mais a média dos meses de M1 e M3. Para M1 e M3 vale o denominador do último mês do quadrimestre que tem valor confirmado.
+  - **Metas, cortes e pesos da regra PORTARIA_2026_S2** (planilha "Como é calculado o IMAPS" da SMS): M1 2% e 4% (sem as faixas Regular/Suficiente/Bom/Ótimo), M2 25% e 50%, M3 10% e 20%, M4 20% e 40%, M5 4% e 8%. No recorte do mês, M1 e M3 usam ¼ da meta e do corte.
+  - **M1 (Nota B1)**: cada pessoa conta uma vez com o mesmo dentista em 12 meses, contados da conclusão do tratamento ou, sem conclusão, da primeira consulta. Outro dentista conta de novo. Antes a regra era 365 dias por pessoa, sem olhar o dentista nem a conclusão.
+  - **M2 (Nota B2)**: cada lançamento de tratamento concluído conta, como no painel; não se tira mais a repetição da mesma pessoa. O denominador são as pessoas do M1.
+  - **M3 (Nota B4)**: cada criança de 6 a 12 anos conta uma vez no quadrimestre, mesmo que vá a escovações em mais de um mês. Só entra atividade com a prática "Escovação dental supervisionada" (coluna Práticas do CSV); atividade com escovação só no assunto não conta e vira aviso.
+  - **M4 (Nota B5)**: a "Orientação em higiene bucal" do CELK fica fora do numerador e do denominador, como no painel. A "Orientação de higiene bucal" continua contando. Na página Procedimentos as duas grafias seguem juntas.
+  - **Card do IMAPS** na página Municipal: os 8 indicadores com a conta do quadrimestre, resultado, corte e meta, pontos e situação, e a nota de 0 a 100 com o mínimo de 65 para o incentivo. Botão para informar **vínculo (6), SUS como Escola (7) e Bolsa Família (8)** de cada quadrimestre; eles vão no backup. M1, M3 e vínculo ficam fora da nota até ter o número; SUS como Escola e Bolsa Família sem valor contam 0. A Visão Geral mostra a nota do quadrimestre.
+  - Gaveta do indicador, "Como é calculado" e Verificação com os textos da regra nova: primeiras consultas repetidas com o mesmo dentista, crianças contadas uma vez, orientação em higiene bucal fora do M4.
+  - **Arquivos importados antes da v2.69** continuam valendo, com aviso para importar de novo: Procedimentos Detalhado em que as duas grafias da orientação ficaram juntas (o M4 não consegue tirar a "Orientação em higiene bucal") e atividades em grupo sem a chave de cada criança (a escovação entra pela soma de participações). Arquivo sem prontuário por atendimento reconhece a pessoa pelo nome.
+  - A página Federal não muda: B1 a B6 seguem com as faixas das Notas e B1/B4 pela média dos 4 meses.
+- 6 testes internos novos (364 no total); os testes da regra antiga de M1, da média do quadrimestre e da repetição de tratamento concluído passaram a conferir a regra nova.
+
 ## Versão 2.68
 
 - **M3 e B4: escovação supervisionada conta crianças de 6 a 12 anos**, até a véspera de completar 13 na data da escovação (antes: 6 a 11, até a véspera de completar 12). Vale para o numerador de M3/B4, a página Análise (atividades coletivas), o relatório em PDF, a análise estatística e o aviso do arquivo.
