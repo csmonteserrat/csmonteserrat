@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## Versão 2.68
+
+- **M3 e B4: escovação supervisionada conta crianças de 6 a 12 anos**, até a véspera de completar 13 na data da escovação (antes: 6 a 11, até a véspera de completar 12). Vale para o numerador de M3/B4, a página Análise (atividades coletivas), o relatório em PDF, a análise estatística e o aviso do arquivo.
+  - Os CSVs de atividades em grupo já importados são recalculados sozinhos ao abrir o app (e ao restaurar um backup), pela idade de cada participante na data da atividade, sem precisar importar de novo. O PDF de atividades em grupo traz só o total de presentes e não muda.
+  - Arquivo que não guarda a idade de cada participante (por exemplo, vindo de um backup analítico) fica como estava e ganha um aviso para excluir e importar de novo.
+- 2 testes internos novos (358 no total); 3 testes antigos passaram a usar a faixa nova.
+
 ## Versão 2.67
 
 - **Rodar todas as análises** (Análise estatística). Nova primeira opção em "O que você quer saber": cruza cada variável da base escolhida com todas as outras, no período e subgrupo da tela, e mostra só o que deu relação.

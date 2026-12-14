@@ -190,7 +190,7 @@ No teste de **tendência**, "Período da gestação" usa só T1, T2 e T3. Puerp�
 | Avaliação alterada | Sim/Não | `Avaliação Alterada` | `avaliacao_alterada` |
 | Idade (anos) | Número | Mesma idade, como número | `idade` |
 
-Esta base **conta todas as crianças**, inclusive as que estão fora da faixa de M3/B4. O app avisa quantas estão fora da faixa de 6 a 11 anos, que vale até a véspera de completar 12 anos no dia da escovação.
+Esta base **conta todas as crianças**, inclusive as que estão fora da faixa de M3/B4. O app avisa quantas estão fora da faixa de 6 a 12 anos, que vale até a véspera de completar 13 anos no dia da escovação.
 
 ---
 
