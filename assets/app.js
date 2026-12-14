@@ -21,8 +21,8 @@ if(typeof ReadableStream!=='undefined'&&!ReadableStream.prototype[Symbol.asyncIt
   };
 }
 
-const APP_VERSION = '2.65';
-const SELF_TEST_COUNT = 352;
+const APP_VERSION = '2.66';
+const SELF_TEST_COUNT = 354;
 const SCHEMA_VERSION = '1.1.0';
 const RULE_VERSION = '2026.05+M1.2026.08';
 const MONTHS = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -836,7 +836,7 @@ async function importOne(file,{review=true}={}){
 }
 let lastImportNotice='';
 function commitSnapshot(snap){
-  for(const old of state.snapshots){if(!CUMULATIVE_2I_PROFILES.includes(snap.profile)&&old.profile===snap.profile&&old.unit===snap.unit&&old.periodStart===snap.periodStart&&old.periodEnd===snap.periodEnd&&!old.supersededBy)old.supersededBy=snap.id}
+  for(const old of state.snapshots){if(!CUMULATIVE_2I_PROFILES.includes(snap.profile)&&old.profile===snap.profile&&old.unit===snap.unit&&old.periodStart===snap.periodStart&&old.periodEnd===snap.periodEnd&&!old.supersededBy&&sameProductionScope(old,snap))old.supersededBy=snap.id}
   state.snapshots.push(snap);state.dirty=true;audit('snapshot_imported',{snapshotId:snap.id,profile:snap.profile,fileName:snap.fileName,hash:snap.hash,periodStart:snap.periodStart,periodEnd:snap.periodEnd});
   const months=Object.keys(snap.dataByMonth||{}).sort();if(months.length){const latest=months.at(-1),{year,month}=parseMonthKey(latest);state.preferences.year=year;state.preferences.quarter=quarterOfMonth(month);state.preferences.month=latest}
   if(snap.unit&&!state.preferences.unit)state.preferences.unit=snap.unit;queueSave();refreshAll();
@@ -907,9 +907,31 @@ async function importFiles(files,{review=true}={}){
 
 function latestSnapshots(profile,mk,unit=state.preferences.unit){
   const candidates=state.snapshots.filter(s=>s.profile===profile&&s.dataByMonth?.[mk]&&(!unit||s.unit===unit));const groups=new Map();
+  if(profile==='celk_procedimentos_detalhado')return procMonthSnapshots(candidates.filter(s=>!s.supersededBy),mk);
   for(const s of candidates){const key=s.unit||'__sem_unidade__';const prev=groups.get(key);if(!prev||new Date(s.createdAt)>new Date(prev.createdAt))groups.set(key,s)}
   return [...groups.values()];
 }
+// Produção com vários arquivos no mesmo mês (v2.66). O CELK costuma ser exportado com um relatório por dentista: os
+// arquivos que não têm nenhum profissional em comum naquele mês se SOMAM. Quando dois arquivos têm o mesmo profissional
+// no mês (reimportação, ou o relatório geral junto com o de um dentista), vale um só, para não contar em dobro: o que
+// cobre mais dias do mês, depois o que tem mais profissionais, depois o mais novo. Arquivo sem a lista de profissionais
+// (importação antiga) não se soma com nenhum outro da mesma unidade, como antes.
+function snapMonthProfessionals(s,mk){const set=new Set();for(const p of s.dataByMonth?.[mk]?.procedureCounts||[])for(const n of Object.keys(p.professionals||{}))if(n)set.add(n);return set}
+function snapMonthCoverage(s,mk){const {year,month}=parseMonthKey(mk),a=new Date(year,month-1,1),b=new Date(year,month,0),ps=parseDate(s.periodStart),pe=parseDate(s.periodEnd),st=ps&&ps>a?ps:a,en=pe&&pe<b?pe:b;return Math.max(0,Math.round((en-st)/864e5)+1)}
+const procSetsOverlap=(x,y)=>!x.size||!y.size||[...x].some(n=>y.has(n));
+function procMonthSnapshots(candidates,mk){const groups=new Map(),out=[];
+  for(const s of candidates){const key=s.unit||'__sem_unidade__';(groups.get(key)||groups.set(key,[]).get(key)).push(s)}
+  for(const list of groups.values()){const info=list.map(s=>({s,pros:snapMonthProfessionals(s,mk),cov:snapMonthCoverage(s,mk),t:new Date(s.createdAt).getTime()||0})).sort((a,b)=>b.cov-a.cov||b.pros.size-a.pros.size||b.t-a.t),picked=[];
+    if(info.some(x=>!x.pros.size)){out.push(info.sort((a,b)=>b.t-a.t)[0].s);continue}
+    for(const x of info)if(!picked.some(y=>procSetsOverlap(x.pros,y.pros)))picked.push(x);
+    out.push(...picked.map(x=>x.s))}
+  return out}
+// Meses em que um arquivo de produção não entra porque outro, com o mesmo dentista, vale no lugar dele.
+function procIgnoredMonths(s){if(s.profile!=='celk_procedimentos_detalhado'||s.supersededBy)return [];return Object.keys(s.dataByMonth||{}).sort().map(mk=>{const used=latestSnapshots(s.profile,mk,s.unit);return used.includes(s)?null:{mk,by:used.filter(u=>procSetsOverlap(snapMonthProfessionals(u,mk),snapMonthProfessionals(s,mk)))}}).filter(Boolean)}
+// Profissionais de um arquivo de produção (todos os meses). "Substituído" só entre arquivos do mesmo período com algum
+// profissional em comum: o relatório de outro dentista, mesmo com o mesmo período, se soma.
+function snapProfessionals(s){const set=new Set();for(const mk of Object.keys(s.dataByMonth||{}))for(const n of snapMonthProfessionals(s,mk))set.add(n);return set}
+function sameProductionScope(a,b){return a.profile!=='celk_procedimentos_detalhado'||procSetsOverlap(snapProfessionals(a),snapProfessionals(b))}
 // Reconciliação de 12 meses entre TODOS os meses/arquivos já importados (não só o mês em foco) para uma
 // unidade: agrupa um campo nominal (firstPatients ou concludedPatients) por pessoa, ordena cronologicamente
 // e só conta 1 ocorrência a cada 365 dias — a partir da última ocorrência efetivamente CONTADA, não da
@@ -968,6 +990,7 @@ function aggregateProcedureMonth(mk,unit=state.preferences.unit){
     for(const c of d.crossRows||[]){const ck=`${c.procKey}${c.professional}${c.sex}${c.age}`;const a=byCross[ck]??={...c,quantity:0};a.quantity+=c.quantity;byCross[ck]=a}
     out.visitsList.push(...(d.visitsList||[]));
   }
+  if(snaps.length>1){const seen=new Set();out.visitsList=out.visitsList.filter(v=>{const k=`${v.patient}|${v.date}`;if(seen.has(k))return false;seen.add(k);return true})}
   out.procedureCounts=Object.values(byProc);out.crossRows=Object.values(byCross);
   // Numerador oficial de M1/B1 e M2/B2: substitui a contagem bruta de pessoas distintas NO MÊS (que já estava
   // em out.firstConsultations/out.treatmentsConcluded pelo loop acima) pela contagem deduzida entre TODO o
@@ -1296,8 +1319,9 @@ let prodIndexCache={key:'',map:new Map()};
 function productionVisitsIndex(){
   const snaps=state.snapshots.filter(s=>s.profile==='celk_procedimentos_detalhado'&&!s.supersededBy),key=snaps.map(s=>s.id).join('|');
   if(prodIndexCache.key===key)return prodIndexCache.map;
-  const map=new Map(),seen=new Set();
-  for(const s of snaps)for(const m of Object.values(s.dataByMonth||{}))for(const v of m.patientVisits||[]){const k=`${v.id}|${v.date}`;if(seen.has(k))continue;seen.add(k);(map.get(v.id)||map.set(v.id,[]).get(v.id)).push(v)}
+  const map=new Map(),byKey=new Map();
+  for(const s of snaps)for(const m of Object.values(s.dataByMonth||{}))for(const v of m.patientVisits||[]){const k=`${v.id}|${v.date}`;byKey.set(k,mergeVisit(byKey.get(k),v))}
+  for(const v of byKey.values())(map.get(v.id)||map.set(v.id,[]).get(v.id)).push(v);
   for(const list of map.values())list.sort((a,b)=>a.date.localeCompare(b.date));
   prodIndexCache={key,map};return map;
 }
@@ -2098,6 +2122,7 @@ function snapshotShortInfo(s){
   else if(p==='metabase_idosos_antigo')parts.push(`${fmtNum((s.idososAntigo||[]).length)} linhas · completa a data de nascimento`);
   else if(p===PSE_PROFILE)parts.push(`${fmtNum((s.pse?.kids||[]).length)} crianças · ${(s.pse?.escolas||[]).join(', ')}`);
   if(s.supersededBy){const by=state.snapshots.find(x=>x.id===s.supersededBy);if(by)parts.push(`substituído pelo arquivo de ${fmtDate(by.createdAt)}`)}
+  const ign=procIgnoredMonths(s);if(ign.length)parts.push(`em ${ign.length===1?'1 mês':`${ign.length} meses`} vale outro arquivo`);
   return parts.join(' · ');
 }
 function importsHTML(){
@@ -2105,7 +2130,7 @@ function importsHTML(){
   const row=s=>{const [cls,label]=snapshotState(s);return `<div class="st-file${s.supersededBy?' old':''}"><div class="st-file-n"><b title="${esc(s.fileName)}">${esc(s.fileName)}</b><small>${esc(snapshotShortInfo(s))}</small></div><span class="st-when">${fmtDateTime(s.createdAt)}</span><span class="st-tag ${cls}">${label}</span><div class="st-file-acts"><button class="btn small" data-open-snapshot="${s.id}">Conferir</button><button class="btn small st-del" data-delete-snapshot="${s.id}" aria-label="Excluir ${esc(s.fileName)}" title="Excluir este arquivo">${icon('trash')}</button></div></div>`};
   const groups=[...SNAPSHOT_GROUPS,['__other','Outros arquivos','']].map(([p,title,sub])=>{const list=items.filter(s=>p==='__other'?!known.includes(s.profile):s.profile===p);return list.length?`<div class="st-group"><h3>${esc(title)} <span>${esc(sub)}</span></h3>${list.map(row).join('')}</div>`:''}).join('');
   return `<article class="card st-box"><div class="st-drop"><span class="st-drop-ic">${icon('upload')}</span><div><b>Importar relatórios</b><p>Arraste PDFs e CSVs para esta página ou escolha os arquivos. O tipo de cada arquivo é reconhecido sozinho.</p></div><button class="btn primary" data-action="import">${icon('upload')}Selecionar arquivos</button></div>
-    <div class="st-rules"><div><b>O mesmo arquivo não entra duas vezes</b>Um arquivo já importado é reconhecido e ignorado.</div><div><b>Produção e atividades em grupo</b>Um arquivo novo do mesmo mês substitui o anterior, para não contar em dobro.</div><div><b>Listas de gestantes e Monitora</b>Os arquivos se somam: quem já estava continua, sem duplicar.</div></div></article>
+    <div class="st-rules"><div><b>O mesmo arquivo não entra duas vezes</b>Um arquivo já importado é reconhecido e ignorado.</div><div><b>Produção e atividades em grupo</b>Relatórios de dentistas diferentes se somam. Um arquivo novo com o mesmo dentista (ou de atividades) no mesmo mês substitui o anterior, para não contar em dobro.</div><div><b>Listas de gestantes e Monitora</b>Os arquivos se somam: quem já estava continua, sem duplicar.</div></div></article>
   <article class="card st-box"><div class="st-box-h"><h2>Arquivos importados</h2><small>Conferir mostra o que cada arquivo trouxe, os avisos e as linhas lidas</small></div>${groups||'<p class="st-empty">Nenhum arquivo importado.</p>'}</article>`;
 }
 /* ---- Verificação ---- */
@@ -2189,6 +2214,7 @@ function openSnapshot(id,tab){
       <h2 class="st-fname">${esc(s.fileName)}</h2><p class="pq-d-sub"><span class="st-tag ${cls}">${label}</span> ${esc(profileLabel(s.profile))} · importado em ${fmtDateTime(s.createdAt)}</p><div style="height:12px"></div></header>
     <div class="pq-d-b">
       ${s.supersededBy?`<p class="pq-d-why alert">Substituído${by?` em ${fmtDate(by.createdAt)} por ${esc(by.fileName)}`:''}, do mesmo período. Não entra em nenhum cálculo; fica só para consulta.</p>`:''}
+      ${(()=>{const ign=procIgnoredMonths(s);return ign.length?`<p class="pq-d-why">Em ${esc(ign.map(x=>fmtMonth(x.mk,true)).join(', '))}, vale ${esc([...new Set(ign.flatMap(x=>x.by.map(u=>u.fileName)))].join(', ')||'outro arquivo')}, que tem o mesmo dentista e cobre mais dias do mês (ou é mais novo). Os outros meses deste arquivo se somam aos relatórios dos outros dentistas.</p>`:''})()}
       <section class="pq-d-card"><div class="pq-sec-t">O que o arquivo trouxe</div><div class="st-facts">${f.facts.map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>${f.uses.length?`<div class="st-uses">${s.supersededBy?'Não entra em nenhum indicador.':`${esc(f.usesText)} ${f.uses.map(u=>`<span class="st-idb">${u}</span>`).join('')}`}</div>`:''}</section>
       <section class="pq-d-card"><div class="st-dtabs" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${t===cur}" data-snapshot-tab="${t[0]}" data-snapshot-id="${s.id}">${esc(t[1])}</button>`).join('')}</div>${cur[2]}</section>
       <details class="pq-d-card pq-tech"><summary>Detalhes técnicos</summary><dl class="st-kv"><dt>Assinatura SHA-256</dt><dd class="mono st-break">${esc(s.hash||'—')}</dd><dt>Perfil</dt><dd class="mono">${esc(s.profile)}</dd><dt>Situação registrada</dt><dd>${esc(s.status||'—')}</dd><dt>Tamanho</dt><dd>${s.fileSize?`${fmtNum(Math.round(s.fileSize/1024))} KB`:'—'}</dd><dt>Leitor</dt><dd>versão ${esc(s.parserVersion||'—')}</dd></dl></details>
@@ -2442,13 +2468,14 @@ function promptBackupPassword(wrapper){openModal(`<div class="modal-head"><div><
 async function processPendingBackup(password=''){if(!pendingBackupFile)return;showLoading('Validando backup','Integridade, versão e conteúdo');try{const env=await readBackupFile(pendingBackupFile,password);hideLoading();openRestoreOptions(env)}catch(e){hideLoading();if(e.code==='PASSWORD_REQUIRED'||e.message==='PASSWORD_REQUIRED')promptBackupPassword(e.wrapper);else showError(e)}}
 function openRestoreOptions(env){const s=env.data.state;openModal(`<div class="modal-head"><div><h2 id="modalTitle">Backup válido</h2><p>${esc(env.type)} · ${fmtDateTime(env.createdAt)} · esquema ${esc(env.schemaVersion)}</p></div></div><div class="modal-body"><div class="facts"><div class="fact"><span>Snapshots</span><strong>${s.snapshots?.length||0}</strong></div><div class="fact"><span>Denominadores</span><strong>${s.denominators?.length||0}</strong></div><div class="fact"><span>Cadastros manuais 2I</span><strong>${s.gestantes?.manual?.length||0}</strong></div><div class="fact"><span>Auditoria</span><strong>${s.audit?.length||0}</strong></div></div><div class="notice warn" style="margin-top:12px"><strong>Substituir</strong> troca o estado atual pelo backup. <strong>Mesclar</strong> adiciona itens que ainda não existem, identificados por hash ou ID.</div></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn" id="mergeRestore">Mesclar</button><button class="btn danger" id="replaceRestore">Substituir estado atual</button></div>`);document.getElementById('mergeRestore').onclick=()=>restoreBackup(env,'merge');document.getElementById('replaceRestore').onclick=()=>restoreBackup(env,'replace')}
 function mergeArraysBy(arrA,arrB,key){const map=new Map((arrA||[]).map(x=>[x[key],x]));for(const x of arrB||[])if(!map.has(x[key]))map.set(x[key],x);return [...map.values()]}
-function recomputeSupersession(){
+// profile: recalcula só esse tipo de relatório (na abertura do app, a produção, para a regra da v2.66 valer também
+// para o que já estava importado).
+function recomputeSupersession(profile=''){
   const groups=new Map();
-  for(const s of state.snapshots){if(CUMULATIVE_2I_PROFILES.includes(s.profile)){s.supersededBy=null;continue}const key=`${s.profile}|${s.unit||''}|${s.periodStart||''}|${s.periodEnd||''}`;const list=groups.get(key)||[];list.push(s);groups.set(key,list)}
+  for(const s of state.snapshots){if(profile&&s.profile!==profile)continue;if(CUMULATIVE_2I_PROFILES.includes(s.profile)){s.supersededBy=null;continue}const key=`${s.profile}|${s.unit||''}|${s.periodStart||''}|${s.periodEnd||''}`;const list=groups.get(key)||[];list.push(s);groups.set(key,list)}
   for(const list of groups.values()){
     list.sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
-    const newest=list.at(-1);
-    for(const s of list)s.supersededBy=(s===newest)?undefined:newest.id;
+    list.forEach((s,i)=>{const by=list.slice(i+1).filter(t=>sameProductionScope(s,t)).at(-1);s.supersededBy=by?by.id:undefined});
   }
 }
 async function restoreBackup(env,mode){showLoading('Restaurando backup',mode==='replace'?'Substituindo o estado local':'Mesclando dados sem duplicação');try{preRestoreSnapshot={at:nowISO(),payload:state};const incoming=migrateState(env.data.state),incomingWasClean=!incoming.dirty;if(mode==='replace'){state=incoming}else{state.snapshots=mergeArraysBy(state.snapshots,incoming.snapshots,'hash');state.denominators=mergeArraysBy(state.denominators,incoming.denominators,'id');state.gestantes.manual=mergeArraysBy(state.gestantes.manual,incoming.gestantes.manual,'id');state.gestantes.followups={...state.gestantes.followups,...incoming.gestantes.followups};state.gestantes.merges={...state.gestantes.merges,...incoming.gestantes.merges};state.gestantes.excluded={...state.gestantes.excluded,...incoming.gestantes.excluded};state.gestantes.overrides={...state.gestantes.overrides,...incoming.gestantes.overrides};state.gestantes.puerperioIgnored={...(state.gestantes.puerperioIgnored||{}),...(incoming.gestantes.puerperioIgnored||{})};state.patientDirectory={...(state.patientDirectory||{}),...(incoming.patientDirectory||{})};{const a=rkStore(),b=incoming.risco||rkEmpty();state.risco={manual:mergeArraysBy(a.manual,b.manual,'id'),ruas:[...a.ruas,...b.ruas.filter(r=>!a.ruas.some(x=>rkNormRua(x)===rkNormRua(r)))],areaInteira:a.areaInteira||b.areaInteira,overrides:{...a.overrides,...b.overrides},crit:{...a.crit,...b.crit},clin:{...a.clin,...b.clin},alarm:{...a.alarm,...b.alarm},followups:{...a.followups,...b.followups},excluded:{...a.excluded,...b.excluded},fam:{...(a.fam||{}),...(b.fam||{})},famCom:{...(a.famCom||{}),...(b.famCom||{})}}}{const a=cdStore(),b=cdMigrate(incoming.condicoes);state.condicoes={imuno:{...a.imuno,...b.imuno},pcd:{...a.pcd,...b.pcd},sit:{...(a.sit||{}),...(b.sit||{})}}}{const a=idStore(),b=idMigrate(incoming.idosos);state.idosos={sit:{...a.sit,...b.sit},ilpiManual:{...a.ilpiManual,...b.ilpiManual},sugNo:[...new Set([...a.sugNo,...b.sugNo])],ilpis:mergeArraysBy(a.ilpis,b.ilpis,'id')}}state.textos=tpMerge(state.textos,incoming.textos);state.columnMappings.consulta2i={...state.columnMappings.consulta2i,...incoming.columnMappings.consulta2i};state.audit=mergeArraysBy(state.audit,incoming.audit,'id');recomputeSupersession()}audit('backup_restored',{mode,type:env.type});state.dirty=!(mode==='replace'&&incomingWasClean);await persistState();pendingBackupFile=null;closeModal();refreshAll();toast(mode==='replace'?(state.dirty?'Backup restaurado. Nada é salvo automaticamente — exporte um novo backup antes de fechar.':'Backup restaurado — corresponde exatamente ao arquivo que você acabou de abrir.'):'Backup mesclado. O resultado da mesclagem ainda não está salvo — exporte um novo backup antes de fechar.')}catch(e){showError(e)}finally{hideLoading()}}
@@ -3117,6 +3144,25 @@ async function runSelfTests(){const started=performance.now(),results=[];const e
     rpOpt.anon=true;rpSetNamer(['DRA TESTE 352','DR OUTRO']);const an=rpAnonHTML('<td>DRA TESTE 352</td><td>DR OUTRO (referência)</td>')==='<td>Dentista A</td><td>Dentista B (referência)</td>';
     rpClose();const closed=!document.body.classList.contains('rp-on')&&!document.getElementById('rpPageStyle')&&document.getElementById('rpOverlay').hidden;
     return okPages&&onlyHero&&hasInd&&an&&closed}finally{Object.assign(rpOpt,sv);[rpDn,rpDnPairs]=svDn;rpClose();state.audit=state.audit.filter(x=>!(x.action==='analysis_report_opened'&&x.at>=t0))}});
+  await add('353. Produção com um relatório por dentista (v2.66): no mesmo mês, arquivos de dentistas diferentes se somam e o mesmo paciente no mesmo dia conta 1 dia de atendimento; com o mesmo dentista vale um só (o que cobre mais dias do mês), em qualquer ordem de importação; arquivo antigo sem a lista de profissionais segue a regra de antes (o mais novo)',async()=>{const before=state.snapshots.slice();try{
+    const H='Paciente,Idade,Sexo,Data,Profissional,Procedimento,Unidade,Quantidade',row=(p,d,prof,proc,q=1)=>`( ${p} ) PACIENTE ${p},30,F,${d} 09:00:00.000,( 9 ) ${prof},${proc},( 100 ) U353,${q}.0`;
+    const mk=async(id,lines,at)=>{const x=await parseProcedureCsv({name:id+'.csv'},'h'+id,[H,...lines].join('\n'));x.id=id;x.createdAt=at;delete x.patientNames;return x};
+    const a=await mk('t353a',[row(1,'2026-03-05','DENT A','PROFILAXIA REMOCAO DA PLACA BACTERIANA',2),row(2,'2026-03-20','DENT A','APLICACAO TOPICA DE FLUOR')],'2026-04-01T10:00:00Z');
+    const b=await mk('t353b',[row(3,'2026-03-06','DENT B','EXODONTIA DE DENTE PERMANENTE'),row(1,'2026-03-05','DENT B','RASPAGEM ALISAMENTO E POLIMENTO SUPRAGENGIVAIS')],'2026-04-02T10:00:00Z');
+    const c=await mk('t353c',[row(4,'2026-03-31','DENT A','APLICACAO TOPICA DE FLUOR')],'2026-04-03T10:00:00Z');
+    const ids=()=>latestSnapshots('celk_procedimentos_detalhado','2026-03','U353').map(x=>x.id).sort().join();
+    state.snapshots=[...before,c,b,a];const used=ids(),agg=aggregateProcedureMonth('2026-03','U353'),q=sum(agg.procedureCounts.map(p=>p.quantityValid)),visits=agg.visitsList.length;
+    state.snapshots=[...before,a,b,c];const used2=ids(),ign=procIgnoredMonths(c).map(x=>x.mk+':'+x.by.map(u=>u.id).join()).join();
+    const old={id:'t353old',profile:'celk_procedimentos_detalhado',unit:'U353',createdAt:'2026-03-31T10:00:00Z',dataByMonth:{'2026-03':{kind:'procedure'}}};state.snapshots=[...before,old,a,b];const used3=ids();
+    return used==='t353a,t353b'&&used2===used&&q===5&&visits===3&&ign==='2026-03:t353a'&&used3==='t353b'||`${used}|${used2}|${q}|${visits}|${ign}|${used3}`}finally{state.snapshots=before}});
+  await add('354. Mesmo período: o relatório de outro dentista não substitui o anterior (se soma) e o do mesmo dentista substitui, ao importar e ao recalcular na abertura do app; o mesmo atendimento em dois arquivos junta os registros sem repetir o mesmo procedimento',()=>{const before=state.snapshots.slice();try{
+    const snap=(id,prof,at)=>({id,profile:'celk_procedimentos_detalhado',unit:'U354',periodStart:'2026-03-01',periodEnd:'2026-03-31',createdAt:at,dataByMonth:{'2026-03':{kind:'procedure',procedureCounts:[{descriptionNormalized:'X',quantityValid:1,professionals:{[prof]:1}}]}}});
+    const a=snap('t354a','DENT A','2026-04-01T10:00:00Z'),b=snap('t354b','DENT B','2026-04-02T10:00:00Z'),a2=snap('t354a2','DENT A','2026-04-03T10:00:00Z');
+    state.snapshots=[...before,a,b];recomputeSupersession('celk_procedimentos_detalhado');const sum1=!a.supersededBy&&!b.supersededBy;
+    state.snapshots.push(a2);recomputeSupersession('celk_procedimentos_detalhado');const sup=a.supersededBy==='t354a2'&&!b.supersededBy&&!a2.supersededBy;
+    const onImport=commitSnapshot.toString().includes('sameProductionScope(old,snap)')&&!sameProductionScope(a,b)&&sameProductionScope(a,a2);
+    const m=mergeVisit({id:'1',date:'2026-03-05',items:[['Profilaxia',1,'DENT A','']]},{id:'1',date:'2026-03-05',sex:'Feminino',items:[['Profilaxia',1,'DENT A',''],['Exodontia',1,'DENT B','']]}),mv=m.items.length===2&&m.items[0][1]===1&&m.sex==='Feminino';
+    return sum1&&sup&&onImport&&mv}finally{state.snapshots=before;recomputeSupersession('celk_procedimentos_detalhado')}});
     const passed=results.filter(x=>x.pass).length;state.selfTests={at:nowISO(),durationMs:Math.round(performance.now()-started),total:results.length,passed,failed:results.length-passed,results};audit('selftests_run',{passed,total:results.length});refreshAll();return state.selfTests;
 }
 
@@ -3471,13 +3517,18 @@ function procFilters(){const p=state.preferences;return {dentist:p.procDentist||
 // Linhas de cruzamento (procedimento × dentista × sexo × idade) por mês, sem os registros que não são procedimento.
 function procCrossByMonth(months,unit=state.preferences.unit){const out={};for(const mk of months){const agg=aggregateProcedureMonth(mk,unit);out[mk]=agg?{cross:agg.crossRows||[],agg}:null}return out}
 function procInfoMap(byMonth){const info={};for(const v of Object.values(byMonth))if(v)for(const p of v.agg.procedureCounts||[])if(!p.nonDental)info[norm(p.descriptionNormalized)]??={name:p.descriptionNormalized,sigtap:p.sigtap,roles:p.roles||[],unrecognized:!!p.unrecognized};return info}
+// Mesmo atendimento (paciente × dia) vindo de dois arquivos, como um relatório por dentista (v2.66): junta os registros
+// dos dois; o mesmo registro (procedimento e dentista) que veio nos dois arquivos conta uma vez só.
+function mergeVisit(a,b){if(!a)return b;if(!b)return a;const items=a.items||b.items?(a.items||[]).map(x=>x.slice()):undefined;
+  if(items)for(const it of b.items||[]){const ex=items.find(x=>x[0]===it[0]&&x[2]===it[2]);if(ex)ex[1]=Math.max(Number(ex[1])||0,Number(it[1])||0);else items.push(it.slice())}
+  return {...a,sex:a.sex||b.sex,age:a.age??b.age,procs:[...new Set([...(a.procs||[]),...(b.procs||[])])],items}}
 // Atendimentos por dentista no período (v2.40): cada paciente × dia conta 1 atendimento (vários procedimentos no
 // mesmo dia não repetem; voltar em outro dia conta de novo). Usa patientVisits guardados na importação. Se o
 // paciente foi atendido por dois dentistas no mesmo dia, conta 1 para cada um.
 function procPatientsByDentist(months,byMonth,{age='',sex=''}={}){
-  const by=new Map(),seen=new Set();let any=false;
+  const by=new Map();let any=false;
   for(const mk of months)for(const s of byMonth[mk]?.agg?.snapshots||[])for(const v of s.dataByMonth?.[mk]?.patientVisits||[]){
-    if(!v.items)continue;any=true;const vk=`${v.id}|${v.date}`;if(seen.has(vk))continue;seen.add(vk);
+    if(!v.items)continue;any=true;const vk=`${v.id}|${v.date}`;
     if(age&&ageBandLabel(v.age)!==age)continue;if(sex&&v.sex!==sex)continue;
     for(const it of v.items){if(String(it[3]||'').includes('n'))continue;const d=it[2]||'(sem profissional)';(by.get(d)||by.set(d,new Set()).get(d)).add(vk)}}
   return {by,any};
@@ -4165,7 +4216,7 @@ function sxPatientRows(months,unit=state.preferences.unit){
   const snapsBy=months.map(mk=>[mk,latestSnapshots('celk_procedimentos_detalhado',mk,unit)]),key='pat|'+snapsBy.map(([mk,ss])=>mk+':'+ss.map(s=>s.id).join(',')).join('|');
   if(sxCache.key===key)return sxCache.value;
   const visits=new Map(),withData=new Set();let legacy=0;
-  for(const [mk,ss] of snapsBy)for(const s of ss){const list=s.dataByMonth[mk]?.patientVisits||[];if(list.length)withData.add(mk);for(const v of list){if(!v.items){legacy++;continue}const k=`${v.id}|${v.date}`;if(!visits.has(k))visits.set(k,v)}}
+  for(const [mk,ss] of snapsBy)for(const s of ss){const list=s.dataByMonth[mk]?.patientVisits||[];if(list.length)withData.add(mk);for(const v of list){if(!v.items){legacy++;continue}const k=`${v.id}|${v.date}`;visits.set(k,mergeVisit(visits.get(k),v))}}
   const P=new Map();
   for(const v of [...visits.values()].sort((a,b)=>a.date.localeCompare(b.date))){const p=P.get(v.id)||{sex:'',age:null,days:new Set(),dent:new Map(),first:[],conc:[],urg:false,np:0,pr:new Set(),m:v.date.slice(0,7),months:new Set()};P.set(v.id,p);
     if(v.sex)p.sex=v.sex;if(p.age==null&&v.age!=null)p.age=v.age;p.days.add(v.date);p.months.add(v.date.slice(0,7));
@@ -5830,5 +5881,5 @@ function setupEvents(){
   let dragDepth=0;window.addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;document.getElementById('dropOverlay').classList.add('open')});window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;document.getElementById('dropOverlay').classList.remove('open')}});window.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;document.getElementById('dropOverlay').classList.remove('open');if(e.dataTransfer.files.length)importFiles(e.dataTransfer.files)});
 }
 
-async function bootstrap(){hydrateIcons();setupEvents();setupMobile();watchTopActions();localSave.enabled=readAutosavePref();let restored=null;if(localSave.enabled){restored=await loadFromBrowser();if(restored?.state){state=restored.state;localSave.lastSavedAt=restored.savedAt||null}}state=migrateState(state);activeView=state.preferences.view||'overview';refreshAll();if(restored?.state)toast(`Dados restaurados deste navegador (salvos em ${fmtDateTime(restored.savedAt)}).`);window.__APP_TEST_API__={version:APP_VERSION,importFiles:(f)=>importFiles(f,{review:false}),runSelfTests,getState:()=>state,getProcedureMonth:mk=>aggregateProcedureMonth(mk),getGroupMonth:mk=>aggregateGroupMonth(mk),getConsolidatedMonth:mk=>aggregateConsolidatedMonth(mk),getEpisodes:()=>getActive2ISnapshot()?.episodes||[],calculations:{municipalComponents,federalComponents,quarterMunicipal,quarterFederal,federalQuadrimestralOutlook,quadrimestralOutlook,metaProgress,metaCard,quarterMonths,nowISO,isMonthOver,isQuarterOver},reset:async()=>{state=defaultState();sessionRaw=new Map();await persistState();refreshAll()}}}
+async function bootstrap(){hydrateIcons();setupEvents();setupMobile();watchTopActions();localSave.enabled=readAutosavePref();let restored=null;if(localSave.enabled){restored=await loadFromBrowser();if(restored?.state){state=restored.state;localSave.lastSavedAt=restored.savedAt||null}}state=migrateState(state);recomputeSupersession('celk_procedimentos_detalhado');activeView=state.preferences.view||'overview';refreshAll();if(restored?.state)toast(`Dados restaurados deste navegador (salvos em ${fmtDateTime(restored.savedAt)}).`);window.__APP_TEST_API__={version:APP_VERSION,importFiles:(f)=>importFiles(f,{review:false}),runSelfTests,getState:()=>state,getProcedureMonth:mk=>aggregateProcedureMonth(mk),getGroupMonth:mk=>aggregateGroupMonth(mk),getConsolidatedMonth:mk=>aggregateConsolidatedMonth(mk),getEpisodes:()=>getActive2ISnapshot()?.episodes||[],calculations:{municipalComponents,federalComponents,quarterMunicipal,quarterFederal,federalQuadrimestralOutlook,quadrimestralOutlook,metaProgress,metaCard,quarterMonths,nowISO,isMonthOver,isQuarterOver},reset:async()=>{state=defaultState();sessionRaw=new Map();await persistState();refreshAll()}}}
 bootstrap();

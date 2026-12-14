@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## Versão 2.66
+
+- **Correção: relatórios de Procedimentos Detalhado por dentista agora se somam.** Antes, para cada mês e unidade valia só o último arquivo importado, então, ao importar um relatório por dentista, a produção dos outros dentistas sumia (ficava só a do último arquivo).
+  - No mesmo mês, arquivos de **dentistas diferentes** da mesma unidade se somam: procedimentos, pacientes, dias de atendimento, primeiras consultas, tratamentos concluídos e indicadores.
+  - Arquivos com o **mesmo dentista** no mesmo mês não contam duas vezes: vale o que cobre mais dias do mês (empate: o que tem mais dentistas, depois o mais recente). Serve, por exemplo, para um relatório geral de setembro a dezembro junto com relatórios individuais que terminam em 1º de setembro.
+  - Ao importar e ao abrir o app, um arquivo do mesmo período só substitui o anterior quando os dois têm dentista em comum; arquivos já importados são reavaliados sozinhos, sem precisar importar de novo.
+  - O mesmo paciente no mesmo dia em dois arquivos conta 1 dia de atendimento e junta os procedimentos, sem repetir.
+  - Na lista de arquivos, "em N meses vale outro arquivo" e, na gaveta, em quais meses e qual arquivo vale no lugar.
+  - Arquivo muito antigo, sem a lista de dentistas, segue a regra de antes (vale o mais recente).
+- 2 testes internos novos (354 no total).
+
 ## Versão 2.65
 
 - **Relatório em PDF na página Análise.** O botão "Relatório em PDF" (e o ícone da impressora, quando a Análise está aberta) abre uma prévia em folhas A4; "Salvar PDF" usa a impressão do navegador ("Salvar como PDF"). O arquivo sai com o nome do período e da unidade.

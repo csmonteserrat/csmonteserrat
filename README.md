@@ -1,4 +1,4 @@
-# Acompanhamento Odontológico · versão 2.65
+# Acompanhamento Odontológico · versão 2.66
 
 Ferramenta estática para leitura de relatórios do CELK e consolidados do Metabase, com organização mensal e quadrimestral dos indicadores municipais, federais e 2I de gestantes.
 
@@ -41,6 +41,7 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
 - **Individuais**: número de procedimentos, pacientes atendidos, dias de atendimento e procedimentos por atendimento; "O que foi feito" por categoria clínica (Preventivos, Periodontia, Restauradores, Endodontia, Cirurgia e Outros), com nome, SIGTAP e em que indicador cada procedimento entra; mês a mês e por dentista (clicar filtra); pacientes por mês, quantas vezes cada um veio, idade e sexo. Clicar num procedimento abre a gaveta com mês a mês, dentista, idade e sexo.
 - **Atividades coletivas**: atividades, participantes, crianças que entram em M3/B4 e crianças com avaliação alterada; cada atividade mostra quantos ficaram fora da faixa de 6 a 11 anos e, na gaveta, a lista de quem teve avaliação alterada (o backup analítico não leva os nomes).
 - Período: mês, quadrimestre ou ano, a partir do filtro do topo. Filtros de dentista, idade e sexo.
+- **Um relatório por dentista:** o Procedimentos Detalhado pode vir em um arquivo por dentista (ou por grupo de dentistas) da mesma unidade. No mesmo mês, arquivos de dentistas diferentes **se somam**. Quando dois arquivos trazem o mesmo dentista no mesmo mês (por exemplo, um geral e um individual), vale só um, o que cobre mais dias do mês, para não contar duas vezes; a gaveta do arquivo mostra em quais meses ele ficou de fora e qual arquivo vale. O mesmo paciente atendido no mesmo dia por dois dentistas conta 1 dia de atendimento.
 
 ### Análise estatística (aba da página Análise)
 
