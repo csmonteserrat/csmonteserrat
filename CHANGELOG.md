@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## Versão 2.67
+
+- **Rodar todas as análises** (Análise estatística). Nova primeira opção em "O que você quer saber": cruza cada variável da base escolhida com todas as outras, no período e subgrupo da tela, e mostra só o que deu relação.
+  - Teste certo para cada par: qui-quadrado (Fisher em 2×2 com valor esperado baixo) para duas características, Mann-Whitney ou Kruskal-Wallis para número × grupos e Spearman para dois números.
+  - **Correção pelo número de testes** (Benjamini-Hochberg, 5% de falsas descobertas): com centenas de testes, alguns dariam p < 0,05 por acaso. Cada relação mostra o p e o p corrigido.
+  - Lista da relação mais forte para a mais fraca (V de Cramér, r, √ε² ou ρ), com uma frase do tipo "X: Sim em 62% de quem tem Y: Sim e em 30% de quem tem Não". As 12 primeiras aparecem e o resto fica em "Ver as outras". **Abrir** leva o par para o teste normal, com a tabela e o gráfico.
+  - À parte: relações de força desprezível, **no limite** (p < 0,05 só sem a correção), **mesma informação** (uma variável define a outra, como idade × faixa etária ou mês × quadrimestre, que não contam como descoberta) e **não deu para testar** (poucas pessoas, tabela com muitas células pequenas, variável sem dados no período).
+  - **Focar numa variável** (opcional): só os pares com ela, por exemplo "O que tem relação com concluir o tratamento?".
+  - **Baixar lista de todos os pares**: CSV com teste, pessoas, p, p corrigido, efeito, força e situação de cada par.
+- 2 testes internos novos (356 no total).
+
 ## Versão 2.66
 
 - **Correção: relatórios de Procedimentos Detalhado por dentista agora se somam.** Antes, para cada mês e unidade valia só o último arquivo importado, então, ao importar um relatório por dentista, a produção dos outros dentistas sumia (ficava só a do último arquivo).

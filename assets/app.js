@@ -21,8 +21,8 @@ if(typeof ReadableStream!=='undefined'&&!ReadableStream.prototype[Symbol.asyncIt
   };
 }
 
-const APP_VERSION = '2.66';
-const SELF_TEST_COUNT = 354;
+const APP_VERSION = '2.67';
+const SELF_TEST_COUNT = 356;
 const SCHEMA_VERSION = '1.1.0';
 const RULE_VERSION = '2026.05+M1.2026.08';
 const MONTHS = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -3163,6 +3163,18 @@ async function runSelfTests(){const started=performance.now(),results=[];const e
     const onImport=commitSnapshot.toString().includes('sameProductionScope(old,snap)')&&!sameProductionScope(a,b)&&sameProductionScope(a,a2);
     const m=mergeVisit({id:'1',date:'2026-03-05',items:[['Profilaxia',1,'DENT A','']]},{id:'1',date:'2026-03-05',sex:'Feminino',items:[['Profilaxia',1,'DENT A',''],['Exodontia',1,'DENT B','']]}),mv=m.items.length===2&&m.items[0][1]===1&&m.sex==='Feminino';
     return sum1&&sup&&onImport&&mv}finally{state.snapshots=before;recomputeSupersession('celk_procedimentos_detalhado')}});
+  await add('355. Rodar todas as análises (v2.67): acha a relação plantada (urgência × concluiu) depois da correção de Benjamini-Hochberg, separa idade × faixa etária como mesma informação, lista a variável com um valor só como sem dados e, com foco, só testa pares com a variável escolhida',()=>{const keep={...sxSt};try{
+    Object.assign(sxSt,{base:'pat',fv:null,fval:null,merge:{},scanFocus:null});let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+    const rows=Array.from({length:240},(_,k)=>{const r=Array(23).fill(null),idade=3+(k*7)%74,urg=k%3===0;r[0]=k%2?'Feminino':'Masculino';r[17]=idade;r[1]=sxAgeBand(idade);r[6]='Sim';r[10]=urg?'Sim':'Não';r[7]=(urg?rnd()<0.15:rnd()<0.8)?'Sim':'Não';r[18]=1+Math.floor(rnd()*5);return r});
+    const S=sxScan(rows),key=t=>[t.a,t.b].sort((x,y)=>x-y).join('-'),found=S.found.some(t=>key(t)==='7-10'&&t.test==='chi'&&t.q<0.05),same=S.same.some(t=>key(t)==='1-17'&&t.test==='gr');
+    const qOk=S.tests.every(t=>t.q>=t.p-1e-12&&t.q<=1),emp=S.empty.includes('Teve primeira consulta'),html=sxScanHTML(S).includes('relaç');
+    sxSt.scanFocus=10;const F=sxScan(rows),foc=F.tests.length>0&&[...F.tests,...F.same,...F.skip].every(t=>t.a===10||t.b===10)&&F.found.some(t=>key(t)==='7-10');
+    return found&&same&&qOk&&emp&&html&&foc||JSON.stringify({found,same,qOk,emp,html,foc})}finally{for(const k of Object.keys(sxSt))if(!(k in keep))delete sxSt[k];Object.assign(sxSt,keep)}});
+  await add('356. Rodar todas as análises na tela: a opção aparece em "O que você quer saber", troca os campos do teste por "Focar numa variável" e "Abrir" leva o par para o teste normal',()=>{const keep={...sxSt};try{
+    sxSt.scan=true;const h=statsHTML(),onScreen=/data-sx-scan aria-pressed="true"/.test(h)&&h.includes('data-sx-focus')&&!h.includes('data-sx-var="a"');
+    const el={dataset:{sxOpen:'chi:10:7'},hasAttribute:()=>false};sxClick({target:{closest:()=>el}});const opened=!sxSt.scan&&sxSt.test==='chi'&&sxSt.a===10&&sxSt.b===7;
+    sxSt.scan=false;const back=!/data-sx-scan aria-pressed="true"/.test(statsHTML());
+    return onScreen&&opened&&back||JSON.stringify({onScreen,opened,back})}finally{for(const k of Object.keys(sxSt))if(!(k in keep))delete sxSt[k];Object.assign(sxSt,keep)}});
     const passed=results.filter(x=>x.pass).length;state.selfTests={at:nowISO(),durationMs:Math.round(performance.now()-started),total:results.length,passed,failed:results.length-passed,results};audit('selftests_run',{passed,total:results.length});refreshAll();return state.selfTests;
 }
 
@@ -4373,6 +4385,89 @@ function sxRunLR(rows,A,title){const xs=sxSt.xs.filter(vi=>vi!==sxSt.a);if(!xs.l
     table:[['Fator','Categoria','OR ajustado','IC 95% inferior','IC 95% superior','p','OR sozinho','p sozinho'],...rowsT.filter(r=>!r.grp).map((r,i,arr)=>r.ref?null:[r.f,r.l,sxF(r.or,3),sxF(r.lo,3),sxF(r.hi,3),sxF(r.p,4),r.cor!=null?sxF(r.cor,3):'',r.cp!=null?sxF(r.cp,4):'']).filter(Boolean)],
     how:['<b>Razão de chances (OR)</b>: compara com a categoria de referência. OR 2 = o dobro da chance; OR 0,5 = metade.','<b>Ajustado</b>: efeito de cada fator com os outros fixos. É o que separa, por exemplo, "o dentista" de "o tipo de paciente que ele atende".','<b>Sozinho</b>: o mesmo fator sem os outros. Quando o efeito some no ajustado, ele era explicado pelos outros fatores.','<b>IC 95%</b>: se não cruza o 1, o efeito é significativo (p &lt; 0,05).','<b>R² de McFadden</b>: quanto o modelo explica. De 0,2 a 0,4 já é considerado bom; valores baixos são comuns em saúde.','<b>Casos por coeficiente</b>: pessoas no grupo menor (Sim ou Não) dividido pelo número de coeficientes. Abaixo de 10, o modelo fica instável.']}}
 // Roda o teste escolhido e devolve o resultado (sem mexer na tela).
+// ---- Rodar todas as análises (v2.67) ----
+// Cruza cada variável da base com todas as outras, usando o teste certo para o par (qui-quadrado ou Fisher; Mann-Whitney ou
+// Kruskal-Wallis; Spearman). Corrige o p pelo número de testes (Benjamini-Hochberg, 5% de falsas descobertas) e separa os
+// pares em que uma variável vem da outra (idade × faixa etária, mês × quadrimestre), que não contam como descoberta.
+const SX_SCAN_Q=0.05;
+const sxScanMinMax=v=>{let lo=Infinity,hi=-Infinity;for(const x of v){if(x<lo)lo=x;if(x>hi)hi=x}return [lo,hi]};
+function sxScanChi(idx,ca,cb,LA,LB){const sa=new Set(),sb=new Set();for(const k of idx){sa.add(ca[k]);sb.add(cb[k])}const ra=LA.filter(x=>sa.has(x)),rb=LB.filter(x=>sb.has(x));
+  if(ra.length<2||rb.length<2)return {skip:'todos têm o mesmo valor numa das duas'};
+  const ia=new Map(ra.map((x,i)=>[x,i])),ib=new Map(rb.map((x,i)=>[x,i])),O=ra.map(()=>rb.map(()=>0));for(const k of idx)O[ia.get(ca[k])][ib.get(cb[k])]++;
+  const n=idx.length,R=O.map(x=>x.reduce((a,b)=>a+b,0)),C=rb.map((_,j)=>O.reduce((a,x)=>a+x[j],0)),E=O.map((x,i)=>x.map((_,j)=>R[i]*C[j]/n));let chi=0;O.forEach((x,i)=>x.forEach((o,j)=>{chi+=(o-E[i][j])**2/E[i][j]}));
+  const df=(ra.length-1)*(rb.length-1),ef=E.flat(),low=ef.filter(e=>e<5).length,useF=df===1&&low>0,p=useF?sxFisher(O[0][0],O[0][1],O[1][0],O[1][1]):sxChi2p(chi,df),V=Math.sqrt(chi/(n*(Math.min(ra.length,rb.length)-1)));
+  // Mesma informação: saber uma praticamente define a outra (lambda de Goodman-Kruskal ≥ 0,98 em algum sentido) ou V ≥ 0,9.
+  const lam=(M,tot)=>{const mx=Math.max(...tot);return n>mx?(M.reduce((a,x)=>a+Math.max(...x),0)-mx)/(n-mx):0},T=rb.map((_,j)=>O.map(x=>x[j]));
+  const same=V>=0.9||lam(O,C)>=0.98||lam(T,R)>=0.98;
+  const isBin=l=>l.length===2&&l.includes('Sim')&&l.includes('Não'),bA=isBin(ra),bB=isBin(rb);let say;
+  if(bA&&bB){const si=ra.indexOf('Sim'),ni=ra.indexOf('Não'),sj=rb.indexOf('Sim');say={k:'bb',p1:O[si][sj]/R[si],p0:O[ni][sj]/R[ni]}}
+  else if(bA||bB){const rows=bB?ra.map((l,i)=>({l,k:O[i][rb.indexOf('Sim')],n:R[i]})):rb.map((l,j)=>({l,k:O[ra.indexOf('Sim')][j],n:C[j]}));const ok=rows.filter(x=>x.n>=5),g=(ok.length>=2?ok:rows).map(x=>({...x,p:x.k/x.n})).sort((x,y)=>y.p-x.p);
+    say={k:'gb',bin:bB?'b':'a',hi:g[0],lo:g.at(-1),tot:bB?C[rb.indexOf('Sim')]/n:R[ra.indexOf('Sim')]/n}}
+  else{let best=0;O.forEach((x,i)=>x.forEach((o,j)=>{const e=E[i][j],d=Math.sqrt(e*(1-R[i]/n)*(1-C[j]/n)),z=d>0?(o-e)/d:0;if(z>best+1e-9){best=z;say={k:'top',ga:ra[i],gb:rb[j],pr:o/R[i],pt:C[j]/n}}}))}
+  return {test:'chi',name:useF?'Fisher':'Qui-quadrado',p,s:V,eff:`V de Cramér ${sxF(V)}`,same,why:'saber uma praticamente define a outra',bad:(low/ef.length>0.2||ef.some(e=>e<1))&&!useF?`muitas células pequenas (${low} de ${ef.length} com valor esperado abaixo de 5)`:'',say}}
+function sxScanGr(idx,ca,cb,LA){const gi=new Map(LA.map((l,i)=>[l,i])),gs=LA.map(l=>({l,v:[]}));for(const k of idx)gs[gi.get(ca[k])].v.push(cb[k]);const g=gs.filter(x=>x.v.length);
+  if(g.length<2)return {skip:'todos estão no mesmo grupo'};const all=g.flatMap(x=>x.v),N=all.length;if(new Set(all).size<2)return {skip:'todos têm o mesmo número'};
+  const {r,ties}=sxRanks(all);let off=0;for(const x of g){x.r=r.slice(off,off+x.v.length);off+=x.v.length;x.med=sxQuant(x.v,.5);x.mean=x.v.reduce((a,b)=>a+b,0)/x.v.length;x.mr=x.r.reduce((a,b)=>a+b,0)/x.v.length;[x.min,x.max]=sxScanMinMax(x.v)}
+  let p,s,eff,name;
+  if(g.length===2){const [x,y]=g,n1=x.v.length,n2=y.v.length,R1=x.r.reduce((a,b)=>a+b,0),U=R1-n1*(n1+1)/2,mu=n1*n2/2,sd=Math.sqrt(n1*n2/12*((N+1)-ties/(N*(N-1)))),z=sd?(U-mu-Math.sign(U-mu)*.5)/sd:0;p=sxNormp(z);s=Math.min(1,Math.abs(z)/Math.sqrt(N));eff=`r ${sxF(s)}`;name='Mann-Whitney'}
+  else{const H=(12/(N*(N+1))*g.reduce((a,x)=>a+x.r.reduce((q,b)=>q+b,0)**2/x.v.length,0)-3*(N+1))/(1-ties/(N**3-N)),e2=Math.max(0,Math.min(1,H/(N-1)));p=sxChi2p(H,g.length-1);s=Math.sqrt(e2);eff=`ε² ${sxF(e2)}`;name='Kruskal-Wallis'}
+  // Mesma informação: os grupos não se misturam (o número define o grupo), como idade × faixa etária.
+  const so=[...g].sort((a,b)=>a.min-b.min||a.max-b.max),same=so.every((x,i)=>!i||so[i-1].max<x.min);
+  const hi=[...g].sort((a,b)=>b.mr-a.mr),pick=x=>({l:x.l,med:x.med,mean:x.mean,n:x.v.length});
+  return {test:'gr',name,p,s,eff,same,why:'os grupos não se misturam: o número define o grupo',hi:pick(hi[0]),lo:pick(hi.at(-1))}}
+function sxScanCo(idx,ca,cb){const X=idx.map(k=>ca[k]),Y=idx.map(k=>cb[k]),n=X.length;if(new Set(X).size<2||new Set(Y).size<2)return {skip:'um dos números é igual para todos'};
+  const rx=sxRanks(X).r,ry=sxRanks(Y).r,mx=rx.reduce((a,b)=>a+b)/n,my=ry.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(rx[i]-mx)*(ry[i]-my);sxx+=(rx[i]-mx)**2;syy+=(ry[i]-my)**2}
+  const rho=sxy/Math.sqrt(sxx*syy),t=rho*Math.sqrt((n-2)/Math.max(1e-12,1-rho*rho)),p=sxTp(Math.abs(t),n-2);
+  return {test:'co',name:'Spearman',p,s:Math.abs(rho),rho,eff:`ρ ${sxF(rho)}`,same:Math.abs(rho)>=0.95,why:'quase a mesma medida'}}
+function sxScan(all){const st=sxSt,focus=st.scanFocus??null,base=SX_BASES[st.base],rows=sxRows(all),N=rows.length;
+  const vars=[],empty=[];for(const [i,v] of base.vars.entries()){if(v.custom||i===st.fv)continue;const num=v.t==='num',col=rows.map(r=>{const y=sxVal(r,i,'x'+i);if(y==null||y==='')return null;if(!num)return y;const z=Number(y);return Number.isFinite(z)?z:null});
+    const seen=new Set(col.filter(x=>x!=null));if(seen.size<2){empty.push(v.l);if(i===focus)return {n:N,vars:0,focusEmpty:v.l,empty,tests:[],found:[],tiny:[],edge:[],same:[],skip:[]};continue}vars.push({i,v,num,col,lv:num?null:sxLevels(i,rows,'x'+i)})}
+  const tests=[],same=[],skip=[];
+  for(let u=0;u<vars.length;u++)for(let w=u+1;w<vars.length;w++){let A=vars[u],B=vars[w];if(focus!=null&&A.i!==focus&&B.i!==focus)continue;if(A.num&&!B.num)[A,B]=[B,A];
+    const idx=[];for(let k=0;k<N;k++)if(A.col[k]!=null&&B.col[k]!=null)idx.push(k);
+    const P={a:A.i,b:B.i,la:A.v.l,lb:B.v.l,n:idx.length};
+    if(idx.length<20){skip.push({...P,why:idx.length?`só ${idx.length} pessoa(s) com os dois dados`:'ninguém tem os dois dados'});continue}
+    const R=!A.num&&!B.num?sxScanChi(idx,A.col,B.col,A.lv,B.lv):A.num&&B.num?sxScanCo(idx,A.col,B.col):sxScanGr(idx,A.col,B.col,A.lv);
+    if(R.skip){skip.push({...P,why:R.skip});continue}Object.assign(P,R);
+    if(R.test==='gr'){P.open=['gr',B.i,A.i]}else P.open=[R.test,A.i,B.i];
+    if(P.same)same.push(P);else if(P.bad)skip.push({...P,why:P.bad});else tests.push(P)}
+  const m=tests.length,ord=[...tests].sort((x,y)=>x.p-y.p);let mn=1;for(let k=m-1;k>=0;k--){mn=Math.min(mn,ord[k].p*m/(k+1));ord[k].q=mn}
+  const sig=tests.filter(t=>t.q<SX_SCAN_Q).sort((x,y)=>y.s-x.s||x.p-y.p);
+  return {n:N,vars:vars.length,focus,empty,pairs:tests.length+same.length+skip.length,tests,found:sig.filter(t=>t.s>=0.1),tiny:sig.filter(t=>t.s<0.1),edge:tests.filter(t=>t.q>=SX_SCAN_Q&&t.p<0.05).sort((x,y)=>x.p-y.p),same,skip,left:base.vars.filter(v=>v.custom).map(v=>v.l)}}
+const sxStrLevel=s=>s<0.1?0:s<0.3?1:s<0.5?2:3;
+const sxLc1=s=>{s=String(s);return s.length>1&&s[1]===s[1].toUpperCase()&&s[1]!==s[1].toLowerCase()?s:s.charAt(0).toLowerCase()+s.slice(1)};
+function sxScanSentence(t){const y=t.say,d=v=>sxF(v,Number.isInteger(v)?0:1);
+  if(t.test==='chi'&&y){if(y.k==='bb')return `<b>${esc(t.lb)}: Sim</b> em ${sxPc(y.p1)} de quem tem <b>${esc(sxLc1(t.la))}: Sim</b> e em ${sxPc(y.p0)} de quem tem <b>Não</b>`;
+    if(y.k==='gb'){const B=y.bin==='b'?t.lb:t.la,G=y.bin==='b'?t.la:t.lb;return `<b>${esc(B)}: Sim</b> em ${sxPc(y.hi.p)} de <b>${esc(sxLc1(G))}: ${esc(y.hi.l)}</b> e em ${sxPc(y.lo.p)} de <b>${esc(y.lo.l)}</b> <span class="sx-fd-ref">(no total, ${sxPc(y.tot)})</span>`}
+    return `<b>${esc(t.la)}: ${esc(y.ga)}</b> tem mais <b>${esc(sxLc1(t.lb))}: ${esc(y.gb)}</b> do que o esperado: ${sxPc(y.pr)} <span class="sx-fd-ref">(no total, ${sxPc(y.pt)})</span>`}
+  if(t.test==='gr')return `<b>${esc(t.lb)}</b> é maior em <b>${esc(sxLc1(t.la))}: ${esc(t.hi.l)}</b> (mediana ${d(t.hi.med)}, média ${sxF(t.hi.mean,1)}) do que em <b>${esc(t.lo.l)}</b> (mediana ${d(t.lo.med)}, média ${sxF(t.lo.mean,1)})`;
+  if(t.test==='co')return `Quanto maior <b>${esc(sxLc1(t.la))}</b>, ${t.rho>0?'maior':'menor'} <b>${esc(sxLc1(t.lb))}</b>`;
+  return ''}
+function sxScanTitle(t){return t.test==='gr'?`${t.lb} × ${sxLc1(t.la)}`:`${t.la} × ${sxLc1(t.lb)}`}
+function sxScanHTML(S){const lvN=['desprezível','fraca','moderada','forte'],pv=p=>p<0.001?'< 0,001':'= '+sxP(p);
+  const card=t=>{const L=sxStrLevel(t.s);return `<li class="sx-fd"><span class="sx-str" data-l="${L}" title="Força ${lvN[L]}"><i></i><i></i><i></i><small>${lvN[L]}</small></span><div class="sx-fd-b"><b class="sx-fd-t">${esc(sxScanTitle(t))}</b><p>${sxScanSentence(t)}</p><small>${esc(t.name)} · ${esc(t.eff)} · p ${pv(t.p)} · corrigido ${pv(t.q)} · ${fmtNum(t.n)} pessoas</small></div><button class="btn small" type="button" data-sx-open="${t.open.join(':')}">Abrir</button></li>`};
+  const mini=(list,f)=>`<ul class="sx-mini-l">${list.map(t=>`<li><b>${esc(sxScanTitle(t))}</b> · ${f(t)}</li>`).join('')}</ul>`;
+  const more=(n,title,body,open)=>n?`<details class="sx-more"${open?' open':''}><summary>${title} <span>${fmtNum(n)}</span></summary>${body}</details>`:'';
+  if(!S.vars||S.vars<2)return `<div class="sx-stop"><b>Não há o que cruzar</b><p>Menos de duas variáveis têm dados neste período${sxSt.fv!=null?' e subgrupo':''}.</p></div>`;
+  if(S.focusEmpty)return `<div class="sx-stop"><b>Sem dados de "${esc(sxLc1(S.focusEmpty))}"</b><p>Ninguém tem essa informação neste período${sxSt.fv!=null?' e subgrupo':''}, ou todos têm o mesmo valor. Escolha outra variável ou outro período.</p></div>`;
+  if(S.n<20)return `<div class="sx-stop"><b>Dados insuficientes para os testes</b><p>Só ${S.n} pessoa(s). Com menos de 20 o resultado não é confiável.</p></div>`;
+  const F=S.found;
+  return `<div class="sx-verdict ${F.length?'yes':'no'}">${F.length?`<b>${fmtNum(F.length)} ${F.length===1?'relação encontrada':'relações encontradas'}${S.focus!=null?` com ${esc(sxLc1(SX_BASES[sxSt.base].vars[S.focus].l))}`:''}</b><p>Entre ${fmtNum(S.tests.length)} pares testados, ${F.length===1?'esta continua significativa':'estas continuam significativas'} depois da correção pelo número de testes. Da mais forte para a mais fraca.</p>`:`<b>Nenhuma relação encontrada${S.focus!=null?` com ${esc(sxLc1(SX_BASES[sxSt.base].vars[S.focus].l))}`:''}</b><p>Nenhum dos ${fmtNum(S.tests.length)} pares testados continua significativo depois da correção pelo número de testes${S.tiny.length?' com força pelo menos fraca':''}.</p>`}</div>
+    <div class="sx-stats"><div class="sx-stat"><b>${fmtNum(S.tests.length)}</b><span>pares testados</span></div><div class="sx-stat"><b>${fmtNum(F.length)}</b><span>com relação</span></div><div class="sx-stat"><b>${fmtNum(S.edge.length)}</b><span>no limite</span></div><div class="sx-stat"><b>${fmtNum(S.same.length)}</b><span>mesma informação</span></div><div class="sx-stat"><b>${fmtNum(S.skip.length)}</b><span>não deu para testar</span></div></div>
+    ${F.length?`<ol class="sx-fds">${F.slice(0,12).map(card).join('')}</ol>`:''}${F.length>12?`<details class="sx-more sx-rest"><summary>Ver as outras ${fmtNum(F.length-12)} ${F.length-12===1?'relação':'relações'}</summary><ol class="sx-fds" start="13">${F.slice(12).map(card).join('')}</ol></details>`:''}
+    <div class="sx-mores">
+    ${more(S.tiny.length,'Significativas, mas de força desprezível',`<p class="sx-note">Com muita gente, até diferenças pequenas dão p baixo. Na prática, estas quase não pesam.</p><ol class="sx-fds">${S.tiny.map(card).join('')}</ol>`)}
+    ${more(S.edge.length,'No limite: p &lt; 0,05 sozinhas, mas não depois da correção',`<p class="sx-note">Podem ser acaso: com tantos testes, alguns dão p &lt; 0,05 sem relação nenhuma. Vale conferir em outro período.</p>${mini(S.edge,t=>`p ${pv(t.p)} · corrigido ${pv(t.q)} · ${esc(t.name)}`)}`)}
+    ${more(S.same.length,'Mesma informação: uma variável vem da outra',`<p class="sx-note">Não contam como descoberta e ficam fora da correção.</p>${mini(S.same,t=>esc(t.why))}`)}
+    ${more(S.skip.length||S.empty.length,'Não deu para testar',`${S.empty.length?`<p class="sx-note">Sem dados ou com o mesmo valor para todos neste período: ${esc(S.empty.join(', '))}.</p>`:''}${mini(S.skip,t=>esc(t.why))}`)}
+    </div>`}
+function sxScanCsv(){const per=sxPeriod(),S=sxScan(sxBaseData(sxSt.base,per).rows),base=SX_BASES[sxSt.base],f=(x,d=4)=>x==null?'':sxF(x,d);
+  const sit=t=>t.q<SX_SCAN_Q?(t.s<0.1?'relação de força desprezível':'relação'):t.p<0.05?'no limite':'sem relação';
+  const rows=[['Variável 1','Variável 2','Teste','Pessoas','Valor de p','p corrigido (Benjamini-Hochberg)','Efeito','Força','Situação'],
+    ...[...S.tests].sort((x,y)=>x.q-y.q||x.p-y.p).map(t=>[t.la,t.lb,t.name,t.n,f(t.p),f(t.q),t.eff,['desprezível','fraca','moderada','forte'][sxStrLevel(t.s)],sit(t)]),
+    ...S.same.map(t=>[t.la,t.lb,t.name,t.n,f(t.p),'',t.eff,'',`mesma informação: ${t.why}`]),...S.skip.map(t=>[t.la,t.lb,t.name||'',t.n,'','','','',`não testado: ${t.why}`])];
+  downloadFile(`todas-as-relacoes-${sxSlug(base.label)}-${isoDate(new Date())}.csv`,csvString([[`Todas as relações${S.focus!=null?` com ${base.vars[S.focus].l.toLowerCase()}`:''} · ${base.label} · ${base.noPeriod?'lista atual':per.label}${sxSt.fv!=null&&sxSt.fval!=null?` · só ${base.vars[sxSt.fv].l.toLowerCase()}: ${sxSt.fval}`:''} · ${S.n} pessoas`],[],...rows]),'text/csv;charset=utf-8')}
+const SX_SCAN_HOW=['<b>Rodar todas as análises</b> cruza cada variável com todas as outras, com o teste certo para cada par: qui-quadrado (ou Fisher) para duas características, Mann-Whitney ou Kruskal-Wallis para número × grupos e Spearman para dois números.','<b>Correção pelo número de testes</b> (Benjamini-Hochberg): com centenas de testes, alguns dariam p &lt; 0,05 só por acaso. Na lista fica o que continua significativo depois da correção, com no máximo 5% de falsas descobertas.','<b>Força</b>: V de Cramér, r, √ε² ou ρ, todos de 0 a 1 (até 0,1 desprezível; 0,1–0,3 fraca; 0,3–0,5 moderada; acima de 0,5 forte).','<b>Mesma informação</b>: pares em que uma variável vem da outra, como idade e faixa etária ou mês e quadrimestre.','<b>Relação não é causa.</b> "Abrir" leva o par para o teste, com a tabela e o gráfico. Para separar o efeito de vários fatores juntos, use a regressão logística.','<b>Focar numa variável</b> (opcional) mostra só o que tem relação com ela, como "Concluiu tratamento". A correção passa a contar só esses testes.','"Teve o procedimento…", "Está na lista de…" e "Tem o critério…" não entram: escolha o item no teste normal.'];
 function sxRun(all,per){
   const st=sxSt,base=SX_BASES[st.base];for(const k of ['a','b'])if(st[k]!=null&&base.vars[st[k]]?.custom)sxPickProc(k,all);
   const rows=sxRows(all),A=base.vars[st.a],B=st.b!=null?base.vars[st.b]:null;
@@ -4446,20 +4541,20 @@ function statsHTML(){
   const st=sxSt,per=sxPeriod(),seg=(val,label)=>`<button class="pr-sb" ${val==='A'?'data-sx-all':`data-proc-period="${val}"`} aria-pressed="${per.mode===val}">${label}</button>`;
   const data=Object.fromEntries(Object.keys(SX_BASES).map(k=>[k,sxBaseData(k,per)]));
   const base=SX_BASES[st.base],all=data[st.base].rows;if(st.fv!=null){const l=sxLevels(st.fv,all,'f');if(!l.includes(st.fval))st.fval=l[0]??null}
-  const R=sxRun(all,per),T=SX_TESTS[st.test];
+  const S=st.scan?sxScan(all):null,R=S?{title:'Rodar todas as análises',n:S.n,how:SX_SCAN_HOW}:sxRun(all,per),T=SX_TESTS[st.test];
   const subs={pes:`uma linha por pessoa, juntando todas as fontes · ${per.label}`,pse:`uma linha por criança avaliada no PSE · ${per.label}`,pat:`uma linha por paciente · ${per.label}`,ges:'lista mais recente do Monitora APS (sem data; o período não se aplica)',kids:`uma linha por participação em escovação · ${per.label}`};
   const legacyTxt=Object.entries(data).filter(([,d])=>d.legacy).map(([k])=>({pes:'',pat:'Procedimentos Detalhado',ges:'Monitora APS',kids:'Relação das Atividades em Grupo',pse:'avaliação do PSE'})[k]);
   const bases=Object.entries(SX_BASES).map(([k,b])=>`<button class="sx-base" type="button" data-sx-base="${k}" aria-pressed="${st.base===k}"><i>${fmtNum(data[k].rows.length)}</i><b>${esc(b.label)}</b><small>${esc(subs[k])}</small></button>`).join('');
-  const tests=Object.entries(SX_TESTS).map(([k,t])=>`<button class="sx-test" type="button" data-sx-test="${k}" aria-pressed="${st.test===k}"><b>${esc(t.l)}</b><small>${esc(t.s)}</small></button>`).join('');
-  let fields=T.f.map(([key,label,types,optional])=>sxVarField(key,label,types,optional,all)).join('');
-  if(T.pick&&R.pick)fields+=`<div class="sx-field"><span>Grupo 1</span><select class="sx-sel" data-sx-g="1">${R.pick.map(x=>`<option${x===st.g1?' selected':''}>${esc(x)}</option>`).join('')}</select></div><div class="sx-field"><span>Grupo 2</span><select class="sx-sel" data-sx-g="2">${R.pick.filter(x=>x!==st.g1).map(x=>`<option${x===st.g2?' selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
-  if(T.multi)fields+=`<div class="sx-field"><span>Fatores que podem explicar</span><div class="sx-checks">${base.vars.map((v,i)=>i===st.a||v.custom?'':`<label><input type="checkbox" data-sx-x="${i}" ${st.xs.includes(i)?'checked':''}> ${esc(v.l)}${v.t==='num'?' <small>(número)</small>':''}</label>`).join('')}</div><span class="sx-note">Dica: comece com 2 a 4 fatores. Categorias com poucas pessoas deixam o modelo instável; junte-as acima.</span></div>`;
+  const tests=`<button class="sx-test sx-test-all" type="button" data-sx-scan aria-pressed="${!!st.scan}"><b>Rodar todas as análises</b><small>Cruza tudo com tudo e mostra só o que deu relação</small></button>`+Object.entries(SX_TESTS).map(([k,t])=>`<button class="sx-test" type="button" data-sx-test="${k}" aria-pressed="${!st.scan&&st.test===k}"><b>${esc(t.l)}</b><small>${esc(t.s)}</small></button>`).join('');
+  let fields=S?`<div class="sx-field"><span>Focar numa variável <small>(opcional)</small></span><select class="sx-sel" data-sx-focus aria-label="Focar numa variável"><option value="-1">— todas, tudo com tudo —</option>${base.vars.map((v,i)=>v.custom||i===st.fv?'':`<option value="${i}"${st.scanFocus===i?' selected':''}>${esc(v.l)}</option>`).join('')}</select></div>`:T.f.map(([key,label,types,optional])=>sxVarField(key,label,types,optional,all)).join('');
+  if(!S&&T.pick&&R.pick)fields+=`<div class="sx-field"><span>Grupo 1</span><select class="sx-sel" data-sx-g="1">${R.pick.map(x=>`<option${x===st.g1?' selected':''}>${esc(x)}</option>`).join('')}</select></div><div class="sx-field"><span>Grupo 2</span><select class="sx-sel" data-sx-g="2">${R.pick.filter(x=>x!==st.g1).map(x=>`<option${x===st.g2?' selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
+  if(!S&&T.multi)fields+=`<div class="sx-field"><span>Fatores que podem explicar</span><div class="sx-checks">${base.vars.map((v,i)=>i===st.a||v.custom?'':`<label><input type="checkbox" data-sx-x="${i}" ${st.xs.includes(i)?'checked':''}> ${esc(v.l)}${v.t==='num'?' <small>(número)</small>':''}</label>`).join('')}</div><span class="sx-note">Dica: comece com 2 a 4 fatores. Categorias com poucas pessoas deixam o modelo instável; junte-as acima.</span></div>`;
   const fOpts=base.vars.map((v,i)=>v.t!=='num'&&!v.custom?`<option value="${i}"${st.fv===i?' selected':''}>${esc(v.l)}</option>`:'').join('');
   let fVal='';if(st.fv!=null){const l=sxLevels(st.fv,all,'f');fVal=`<select class="sx-sel" data-sx-fval aria-label="Valor do subgrupo">${l.map(x=>`<option${x===st.fval?' selected':''}>${esc(x)}</option>`).join('')}</select>`}
   const outRange=st.base==='kids'?sxRows(all).filter(r=>r[6]!=null&&(r[6]<6||r[6]>11)).length:0;
   const fl=st.fv!=null&&st.fval!=null?` · só ${base.vars[st.fv].l.toLowerCase()}: ${st.fval}`:'';
   const warn=[R.warn,outRange?`${outRange} participação(ões) fora da faixa de 6 a 11 anos do indicador M3/B4 (entram nesta análise).`:''].filter(Boolean).join('<br>');
-  const result=R.stop?`<div class="sx-stop"><b>${esc(R.stop[0])}</b><p>${R.stop[1]}</p></div>`:`<div class="sx-verdict ${R.sig==null?'na':R.sig?'yes':'no'}">${R.verdict}</div><div class="sx-stats">${R.stats.map(([v,l])=>`<div class="sx-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>${warn?`<div class="sx-warn">${warn}</div>`:''}${R.viz||''}`;
+  const result=S?sxScanHTML(S):R.stop?`<div class="sx-stop"><b>${esc(R.stop[0])}</b><p>${R.stop[1]}</p></div>`:`<div class="sx-verdict ${R.sig==null?'na':R.sig?'yes':'no'}">${R.verdict}</div><div class="sx-stats">${R.stats.map(([v,l])=>`<div class="sx-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>${warn?`<div class="sx-warn">${warn}</div>`:''}${R.viz||''}`;
   return `<div class="sx">
     ${legacyTxt.length?`<div class="notice" style="margin-bottom:14px"><strong>Parte dos dados foi importada antes da análise estatística.</strong> Importe de novo os relatórios de ${esc(legacyTxt.join(', '))} para que todas as pessoas entrem aqui.</div>`:''}
     <div class="sx-cols">
@@ -4474,7 +4569,7 @@ function statsHTML(){
     </section>
     <section class="card sx-box" aria-live="polite"><div class="sx-h"><h2>${esc(R.title)}</h2><small>${esc(base.label)} · ${esc(base.noPeriod?'lista atual':per.label)}${esc(fl)}${R.n!=null?` · ${fmtNum(R.n)} pessoas`:''}</small></div>
       ${result}
-      <div class="sx-row"><button class="btn" type="button" data-sx-export>${icon('download')}Baixar dados para análise</button>${R.stop?'':`<button class="btn" type="button" data-sx-table>Baixar tabela do resultado</button><button class="btn" type="button" data-sx-copy>Copiar resultado</button>`}</div>
+      <div class="sx-row">${S?(S.tests.length+S.same.length+S.skip.length?`<button class="btn" type="button" data-sx-scan-csv>${icon('download')}Baixar lista de todos os pares</button>`:''):`<button class="btn" type="button" data-sx-export>${icon('download')}Baixar dados para análise</button>`}${R.stop||S?'':`<button class="btn" type="button" data-sx-table>Baixar tabela do resultado</button><button class="btn" type="button" data-sx-copy>Copiar resultado</button>`}</div>
       ${R.how?.length?`<details class="sx-how"><summary>Como ler o resultado</summary><ul>${R.how.map(h=>`<li>${h}</li>`).join('')}</ul></details>`:''}
     </section></div></div>`;
 }
@@ -4518,12 +4613,15 @@ function sxResultText(R){const base=SX_BASES[sxSt.base],per=sxPeriod(),strip=h=>
   return [R.title,`${base.label} · ${base.noPeriod?'lista atual':per.label}${sxSt.fv!=null&&sxSt.fval!=null?` · só ${base.vars[sxSt.fv].l.toLowerCase()}: ${sxSt.fval}`:''} · ${R.n} pessoas`,strip(R.verdict),R.stats.map(([v,l],i)=>i?`${l}: ${v}`:`${v} (${l})`).join(' · ')].join('\n')}
 async function sxCopy(){const R=sxCurrentResult();if(R.stop)return;try{await navigator.clipboard.writeText(sxResultText(R));toast('Resultado copiado.')}catch{toast('Não foi possível copiar neste navegador.')}}
 function sxTableCsv(){const R=sxCurrentResult();if(R.stop||!R.table)return;const head=[[R.title],[sxResultText(R).split('\n')[1]],...R.stats.map(([v,l],i)=>i?[l,v]:['Teste',`${v} (${l})`]),[]];downloadFile(`resultado-${sxSt.test}-${isoDate(new Date())}.csv`,csvString([...head,...R.table]),'text/csv;charset=utf-8')}
-function sxClick(ev){const el=ev.target.closest('[data-sx-all],[data-proc-view],[data-sx-base],[data-sx-test],[data-sx-sugg],[data-sx-mopen],[data-sx-mchip],[data-sx-mdo],[data-sx-mundo],[data-sx-mclose],[data-sx-notes],[data-sx-export],[data-sx-export-go],[data-sx-table],[data-sx-copy]');if(!el)return;const st=sxSt,d=el.dataset;
+function sxClick(ev){const el=ev.target.closest('[data-sx-scan],[data-sx-open],[data-sx-scan-csv],[data-sx-all],[data-proc-view],[data-sx-base],[data-sx-test],[data-sx-sugg],[data-sx-mopen],[data-sx-mchip],[data-sx-mdo],[data-sx-mundo],[data-sx-mclose],[data-sx-notes],[data-sx-export],[data-sx-export-go],[data-sx-table],[data-sx-copy]');if(!el)return;const st=sxSt,d=el.dataset;
   if(el.hasAttribute('data-sx-all')){state.preferences.sxAllYears=true;queueSave();return sxRefresh()}
+  if(el.hasAttribute('data-sx-scan')){st.scan=true;st.mergeOpen=null;return sxRefresh()}
+  if(el.hasAttribute('data-sx-scan-csv'))return sxScanCsv();
+  if(d.sxOpen){const [t,a,b]=d.sxOpen.split(':');st.scan=false;st.test=t;st.a=+a;st.b=+b;st.g1=st.g2=null;st.mergeOpen=null;sxRefresh();document.querySelector('.sx-cols>section:last-child')?.scrollIntoView({block:'start',behavior:'smooth'});return}
   if(d.procView){state.preferences.procView=d.procView==='stats'?'stats':'overview';queueSave();return sxRefresh()}
-  if(d.sxBase){st.base=d.sxBase;st.fv=st.fval=null;st.mergeOpen=null;st.xs=SX_DEFX[st.base].slice();sxSetTest(st.test);return sxRefresh()}
-  if(d.sxTest){sxSetTest(d.sxTest);return sxRefresh()}
-  if(d.sxSugg!=null){const [t,a,b]=SX_SUGG[st.base][+d.sxSugg];st.test=t;st.a=a;st.b=b;st.g1=st.g2=null;if(t==='lr')st.xs=SX_DEFX[st.base].filter(x=>x!==a);if(t==='p2'&&st.base==='pat'&&a===8&&b===10){st.g1='Sim';st.g2='Não'}if(t==='ic'&&a===16&&state.preferences.procPeriod!=='Y'){state.preferences.procPeriod='Y';queueSave()}return sxRefresh()}
+  if(d.sxBase){st.base=d.sxBase;st.fv=st.fval=null;st.scanFocus=null;st.mergeOpen=null;st.xs=SX_DEFX[st.base].slice();sxSetTest(st.test);return sxRefresh()}
+  if(d.sxTest){st.scan=false;sxSetTest(d.sxTest);return sxRefresh()}
+  if(d.sxSugg!=null){const [t,a,b]=SX_SUGG[st.base][+d.sxSugg];st.scan=false;st.test=t;st.a=a;st.b=b;st.g1=st.g2=null;if(t==='lr')st.xs=SX_DEFX[st.base].filter(x=>x!==a);if(t==='p2'&&st.base==='pat'&&a===8&&b===10){st.g1='Sim';st.g2='Não'}if(t==='ic'&&a===16&&state.preferences.procPeriod!=='Y'){state.preferences.procPeriod='Y';queueSave()}return sxRefresh()}
   if(d.sxMopen){st.mergeOpen=d.sxMopen;st.mergeSel=[];return sxRefresh()}
   if(d.sxMchip!=null){const x=d.sxMchip;st.mergeSel=st.mergeSel.includes(x)?st.mergeSel.filter(y=>y!==x):[...st.mergeSel,x];return sxRefresh()}
   if(d.sxMdo){if(st.mergeSel.length<2)return toast('Escolha pelo menos 2 categorias.');const vi=st[d.sxMdo],k=`${st.base}:${vi}`,parts=st.mergeSel.flatMap(x=>x.split(' + '));st.merge[k]=(st.merge[k]||[]).filter(g=>!g.some(x=>parts.includes(x))).concat([parts]);st.mergeSel=[];st.mergeOpen=null;return sxRefresh()}
@@ -4539,7 +4637,8 @@ function sxChange(ev){const t=ev.target,st=sxSt,d=t.dataset||{};
   if(d.sxVar){const v=+t.value;st[d.sxVar]=v<0?null:v;st.g1=st.g2=null;st.mergeOpen=null;if(st.test==='lr')st.xs=st.xs.filter(x=>x!==st.a);return sxRefresh()}
   if(d.sxProc){st.proc[d.sxProc]=t.value;return sxRefresh()}
   if(d.sxX!=null){const i=+d.sxX;st.xs=t.checked?[...st.xs,i]:st.xs.filter(x=>x!==i);return sxRefresh()}
-  if(t.hasAttribute('data-sx-fvar')){const v=+t.value;st.fv=v<0?null:v;st.fval=null;return sxRefresh()}
+  if(t.hasAttribute('data-sx-focus')){const v=+t.value;st.scanFocus=v<0?null:v;return sxRefresh()}
+  if(t.hasAttribute('data-sx-fvar')){const v=+t.value;st.fv=v<0?null:v;if(st.scanFocus===st.fv)st.scanFocus=null;st.fval=null;return sxRefresh()}
   if(t.hasAttribute('data-sx-fval')){st.fval=t.value;return sxRefresh()}
   if(d.sxG==='1'){st.g1=t.value;st.g2=null;return sxRefresh()}if(d.sxG==='2'){st.g2=t.value;return sxRefresh()}
 }
