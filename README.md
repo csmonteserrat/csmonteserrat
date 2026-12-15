@@ -1,4 +1,4 @@
-# Acompanhamento Odontológico · versão 2.69
+# Acompanhamento Odontológico · versão 2.70
 
 Ferramenta estática para leitura de relatórios do CELK e consolidados do Metabase, com organização mensal e quadrimestral dos indicadores municipais, federais e 2I de gestantes.
 
@@ -36,6 +36,15 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
   - Corte e meta: M1 2% e 4%, M2 25% e 50%, M3 10% e 20%, M4 20% e 40%, M5 4% e 8%, M6 vínculo 30% e 100%, M7 SUS como Escola 30% e 100% (peso 0,5), M8 Bolsa Família 40% e 80%. Pontos: o peso inteiro na meta, resultado ÷ meta × peso entre o corte e a meta, 0 abaixo do corte. IMAPS = soma dos pontos ÷ soma dos pesos considerados × 100; o mínimo para o incentivo é 65.
   - Vínculo, SUS como Escola e Bolsa Família são informados por quadrimestre no card do IMAPS. M1, M3 e vínculo ficam fora da conta até ter o número; SUS como Escola e Bolsa Família sem valor contam 0.
   - No recorte do mês, M1 e M3 usam ¼ da meta e do corte do quadrimestre.
+- **Subabas da Saúde Bucal** na página Municipal, as mesmas do chamada-monte-serrat (cada uma com "Como é calculado"):
+  - **Indicadores**: o card do IMAPS e a matriz do quadrimestre.
+  - **Fechamento previsto**: IMAPS e cada indicador previstos para o fim do quadrimestre, com a faixa provável e a chance de chegar na meta e no mínimo de 65. Conta o que já está lançado e, para cada semana que falta, sorteia uma das semanas inteiras já trabalhadas (as mais recentes pesam mais), 2.000 vezes.
+  - **Ritmo semanal**: o lançado em cada semana, o previsto para as que faltam e quanto precisaria por semana para chegar na meta.
+  - **Tratamentos abertos**: quem teve primeira consulta nos 12 meses e ainda não tem tratamento concluído lançado, com dentista, última visita, último procedimento e a pista (pode ter terminado sem lançar, só veio na primeira consulta, sem vir há mais de 90 dias). Os nomes ficam só no app.
+  - **Simulador**: quantidades a mais até o fim do quadrimestre e como o IMAPS previsto muda.
+  - **Acerto da previsão**: quanto a previsão errou nos quadrimestres inteiros já importados, no mesmo ponto do quadrimestre. Desse teste sai o fator da faixa provável.
+  - **Quadrimestres**: o acumulado deste quadrimestre, semana a semana, sobre o dos anteriores.
+  - Feriados nacionais e de Florianópolis entram sozinhos; pontos facultativos e outros dias sem atendimento são informados em **Informar números**. A previsão usa a produção de cada dia, guardada na importação do Procedimentos Detalhado a partir da versão 2.70: arquivos importados antes precisam ser importados de novo.
 - **Federal**: B1 e B4 pela média dos 4 meses (mês sem dado conta como 0%); os demais somando numeradores e denominadores dos meses com dado. É um cálculo de conveniência, porque as Notas não definem como consolidar o quadrimestre.
 - B1, B2, B4, B5 e B6 usam os mesmos números de M1, M2, M3, M4 e M5; muda só a faixa. M4 e B5 usam no denominador a lista de 28 códigos SIGTAP da Nota B5. B3 usa a lista de códigos da Nota B3.
 - Na página Federal, "Para subir de faixa" mostra quantos procedimentos faltam para a próxima faixa. Na B3 (exodontia), a ferramenta nunca recomenda produzir exodontias: mostra quanto o restante da produção precisaria crescer.
@@ -71,6 +80,12 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
   - **Esconder nome dos dentistas**: vira Dentista A, B, C… no relatório inteiro, inclusive no resultado da estatística.
 - Os blocos são distribuídos nas folhas sozinhos, com "Página X de Y", cabeçalho e rodapé. Seção nova só começa em outra folha quando a atual já passou da metade.
 - Nada sai do computador: o PDF é gerado pelo próprio navegador. O relatório não leva nome de paciente nem de participante, só contagens.
+
+### Relatório em PDF da Saúde Bucal (página Municipal)
+
+- O botão **Relatório em PDF** nas subabas da Saúde Bucal abre a mesma prévia em folhas A4, com o quadrimestre e a unidade escolhidos no topo. O arquivo sai com o nome `Relatorio-SaudeBucal-<ano>-Q<n>-<unidade>`.
+- Sempre entram o **resumo** (IMAPS hoje, previsto, chance de 65 ou mais, tratamentos abertos e uma leitura rápida) e **os 8 indicadores** (régua de cada um na proporção da meta, com o previsto e a faixa provável). Marcados na prévia: **ritmo semanal**, **tratamentos abertos** por dentista e tempo desde a primeira consulta, **quadrimestres comparados** e **quanto confiar na previsão**. **Esconder nome dos dentistas** também vale aqui.
+- Os gráficos se leem em preto e branco. O relatório não leva nome nem dado de paciente.
 
 ## PSE (avaliações nas escolas)
 

@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## Versão 2.70
+
+- **Toda a seção de Saúde Bucal do chamada-monte-serrat na página Municipal**, em subabas logo abaixo do resumo do quadrimestre. Com os relatórios do CS Saco Grande, a previsão, o teste de acerto, os quadrimestres comparados e os tratamentos abertos dão os mesmos números nos dois sistemas (IMAPS hoje 65,7, previsto 66,4, faixa provável de 63,1 a 69,8, 63% de chance de 65 ou mais; 1.369 tratamentos abertos).
+  - **Indicadores**: o card do IMAPS e a matriz do quadrimestre, como na versão 2.69.
+  - **Fechamento previsto**: IMAPS e M1, M2, M4 e M5 previstos para o último dia do quadrimestre, com a faixa provável (8 de cada 10 fechamentos caem nela) e a chance de chegar na meta e no mínimo de 65. A previsão soma ao que já está lançado, para cada semana que falta, uma das semanas inteiras já trabalhadas, sorteada 2.000 vezes (as semanas mais recentes pesam mais). M3 e os números informados não mudam na previsão.
+  - **Ritmo semanal**: barras do lançado em cada semana, o previsto para as que faltam com a faixa e a linha de quanto precisaria por semana para chegar na meta, para primeiras consultas, conclusões, preventivos e ART.
+  - **Tratamentos abertos**: primeira consulta nos 12 meses sem tratamento concluído lançado depois dela, por pessoa e dentista. Mostra idade, visitas, última vez, último procedimento e a pista: pode ter terminado sem lançar, só veio na primeira consulta, sem vir há mais de 90 dias ou em andamento. Filtros por tempo desde a primeira consulta, dentista e nome ou prontuário, e quantas conclusões a mais garantem a meta do M2 mesmo no cenário ruim.
+  - **Simulador "e se"**: conclusões, primeiras consultas, preventivos, ART e crianças na escovação a mais até o fim do quadrimestre, com sugestões prontas (mutirão de 40 conclusões, escovação numa escola, 15 ART), e o IMAPS previsto com e sem o que foi colocado.
+  - **Acerto da previsão**: em cada quadrimestre inteiro importado, a previsão é refeita com 25%, 40%, 55%, 70% e 85% dos dias úteis passados e comparada com o que fechou. Desse teste sai o fator da faixa provável (com menos de 15 checagens, fica 1,6).
+  - **Quadrimestres**: o acumulado deste quadrimestre, semana a semana, sobre o dos três anteriores, com a projeção até o fim.
+  - Cada subaba tem **Como é calculado**. A subaba escolhida e a série dos gráficos ficam salvas.
+- **Relatório em PDF da Saúde Bucal** (botão nas subabas): prévia A4 com capa, resumo e leitura rápida, régua dos 8 indicadores na proporção da meta, ritmo semanal, tratamentos abertos por dentista, quadrimestres comparados e quanto confiar na previsão. Gráficos legíveis em preto e branco. Sem nome nem dado de paciente; "Esconder nome dos dentistas" também vale aqui.
+- **Dias sem atendimento**: feriados nacionais e de Florianópolis (23/03), com Carnaval, Sexta-feira Santa e Corpus Christi, entram sozinhos. Pontos facultativos, férias coletivas e outros dias sem atendimento são informados em **Informar números** (dd/mm), por quadrimestre, e o backup guarda.
+- **Produção de cada dia** guardada na importação do Procedimentos Detalhado (primeiras consultas, conclusões, preventivos, lista da Nota B5, ART e restaurações; dia sem registro dentro do período do arquivo conta 0). Arquivos importados antes da versão 2.70 continuam valendo no IMAPS, mas a previsão pede para importar de novo os meses sem a produção diária.
+- Como no chamada, a primeira semana do quadrimestre soma a produção de segunda a domingo, inclusive os dias do mês anterior quando o quadrimestre começa no meio da semana.
+- 7 testes internos novos (371 no total).
+
 ## Versão 2.69
 
 - **Indicadores municipais com o cálculo do IMAPS do chamada-monte-serrat** (aba Saúde Bucal), que bate com o painel Monitora APS da SMS. Conferido com os relatórios do CS Saco Grande: os três quadrimestres de 2026 dão os mesmos números nos dois sistemas.

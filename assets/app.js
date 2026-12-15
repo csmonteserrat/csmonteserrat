@@ -21,8 +21,8 @@ if(typeof ReadableStream!=='undefined'&&!ReadableStream.prototype[Symbol.asyncIt
   };
 }
 
-const APP_VERSION = '2.69';
-const SELF_TEST_COUNT = 364;
+const APP_VERSION = '2.70';
+const SELF_TEST_COUNT = 371;
 const SCHEMA_VERSION = '1.1.0';
 const RULE_VERSION = 'IMAPS.PORTARIA_2026_S2';
 const MONTHS = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -252,8 +252,8 @@ function defaultState(){
   const d=new Date();return {
     schemaVersion:SCHEMA_VERSION,appVersion:APP_VERSION,createdAt:nowISO(),updatedAt:nowISO(),snapshots:[],denominators:[],populationInputs:[],
     columnMappings:{consulta2i:{}},parserProfiles:{procedimentos:'CELK-PROC-1.0',atividades:'CELK-GRUPO-1.0',metabase:'METABASE-ESB-1.0',gestantes:'METABASE-2I-1.1'},
-    gestantes:{manual:[],followups:{},merges:{},excluded:{},overrides:{},puerperioIgnored:{}},pse:{mine:{},dec:{},overrides:{},followups:{}},risco:rkEmpty(),idosos:idEmpty(),condicoes:cdEmpty(),equipes:{alias:{}},textos:tpEmpty(),patientDirectory:{},imaps:{extras:{}},manualOverrides:[],audit:[],lastBackupAt:null,dirty:false,
-    preferences:{year:d.getFullYear(),quarter:quarterOfMonth(d.getMonth()+1),month:monthKey(d.getFullYear(),d.getMonth()+1),unit:'',view:'overview',settingsTab:'geral',sourceMode:'auto',targetScore:100,overviewScope:'month',pregTeam:'',pregTab:'a_contatar',pregPrioOnly:false,pregIncomplete:false,pregMoreFilters:false,pregOrigin:'',pregPhone:'',pregExcluded:'',pregSearch:'',calcPeso:'',txTab:'all',txDent:'caio',
+    gestantes:{manual:[],followups:{},merges:{},excluded:{},overrides:{},puerperioIgnored:{}},pse:{mine:{},dec:{},overrides:{},followups:{}},risco:rkEmpty(),idosos:idEmpty(),condicoes:cdEmpty(),equipes:{alias:{}},textos:tpEmpty(),patientDirectory:{},imaps:{extras:{},semAtend:[]},manualOverrides:[],audit:[],lastBackupAt:null,dirty:false,
+    preferences:{year:d.getFullYear(),quarter:quarterOfMonth(d.getMonth()+1),month:monthKey(d.getFullYear(),d.getMonth()+1),unit:'',view:'overview',sbSub:'ind',sbSerie:'pc',settingsTab:'geral',sourceMode:'auto',targetScore:100,overviewScope:'month',pregTeam:'',pregTab:'a_contatar',pregPrioOnly:false,pregIncomplete:false,pregMoreFilters:false,pregOrigin:'',pregPhone:'',pregExcluded:'',pregSearch:'',calcPeso:'',txTab:'all',txDent:'caio',
       pseTab:'panorama',pseEquipes:[],pseCamp:'all',pseEscola:'',pseTurma:'',pseSearch:'',procSource:'individual',procView:'overview',procPeriod:'Q',procOpenCats:['Periodontia','Preventivos'],procTab:'charts',procGroupBy:'procedure',procChartType:'bars',procRefineOpen:false,procCompareOpen:false,procSex:'',procAge:'',procDentist:'',procMonth:'',procSingleProcedure:'',procSingleAllMonths:false,procCompareSelection:[],rkView:'fila',rkTab:'contatar',rkSearch:'',rkFaixas:[],rkEquipe:'',rkParcial:false,rkOrigem:'',rkLimit:60,idSub:'todos',idTab:'contatar',idSearch:'',idEquipe:'',idFaixa:'',idLimit:60,crSub:'todas',crTab:'contatar',crSearch:'',crEquipe:'',crOrigem:'',crLimit:60,cdSub:'todas',cdTab:'contatar',cdSearch:'',cdEquipe:'',cdLimit:60},
     selfTests:null
   };
@@ -376,6 +376,8 @@ function sexLabel(raw){const c=String(raw??'').trim().toUpperCase().charAt(0);re
 function buildProcedureSnapshotFromRows(snap,allRows){
   const names={};for(const r of allRows){const k=pid(r.patientId),nome=stripIdPrefix(r.patient);if(k&&nome)names[k]=nome}if(Object.keys(names).length)snap.patientNames=names;
   const monthGroups={};for(const r of allRows){const d=parseDate(r.date);if(!d)continue;const mk=monthKey(d.getFullYear(),d.getMonth()+1);(monthGroups[mk]??=[]).push(r)}
+  // v2.70: período do arquivo (primeiro e último dia com registro), para a produção por dia da previsão do quadrimestre.
+  const fileDays=allRows.map(r=>isoDate(r.date)).filter(Boolean).sort(),fileIni=fileDays[0]||'',fileFim=fileDays.at(-1)||'';
   const procGlobal={};
   for(const [mk,rows] of Object.entries(monthGroups)){
     const byProcedure={},firstPeople=new Set(),concludedPeople=new Set(),firstPatients=[],concludedPatients=[],byCross={},visitSeen=new Set(),visitsList=[];
@@ -408,7 +410,8 @@ function buildProcedureSnapshotFromRows(snap,allRows){
     // e o painel Monitora APS não conta esses registros na Nota B5. Na página Procedimentos as duas grafias seguem num
     // item só; aqui fica guardado quanto veio como "em", para tirar do numerador e do denominador de M4/B5.
     const orientacaoEm=sum(rows.filter(r=>ORIENT_EM_RE.test(norm(r.procedure))).map(r=>r.quantity));
-    snap.dataByMonth[mk]={kind:'procedure',orientacaoEm,firstConsultations:firstPeople.size,firstConsultationQuantity:roleQty('first'),treatmentsConcluded:concludedPeople.size,treatmentConcludedQuantity:roleQty('concluded'),preventive:roleQty('preventive'),individualProcedures:individualM4,art:roleQty('art'),restorative:roleQty('restorative'),b5Denominator:roleQty('b5den'),b3Numerator:roleQty('b3num'),b3Denominator:roleQty('b3den'),procedureCounts:procs,firstPatients,concludedPatients,crossRows:Object.values(byCross),visitsList,visitCount:visitsList.length,patientVisits:[...patientVisits.values()],groupSubjectFromProcedures:groupActivityDates.size?[{subject:groupActivitySubject,activities:groupActivityDates.size,present:groupActivityPresent}]:[]};
+    const daily=sbDailyFromRows(rows,mk,fileIni,fileFim);
+    snap.dataByMonth[mk]={kind:'procedure',orientacaoEm,daily,firstConsultations:firstPeople.size,firstConsultationQuantity:roleQty('first'),treatmentsConcluded:concludedPeople.size,treatmentConcludedQuantity:roleQty('concluded'),preventive:roleQty('preventive'),individualProcedures:individualM4,art:roleQty('art'),restorative:roleQty('restorative'),b5Denominator:roleQty('b5den'),b3Numerator:roleQty('b3num'),b3Denominator:roleQty('b3den'),procedureCounts:procs,firstPatients,concludedPatients,crossRows:Object.values(byCross),visitsList,visitCount:visitsList.length,patientVisits:[...patientVisits.values()],groupSubjectFromProcedures:groupActivityDates.size?[{subject:groupActivitySubject,activities:groupActivityDates.size,present:groupActivityPresent}]:[]};
     for(const p of procs){const g=procGlobal[p.descriptionNormalized]??={...p,quantityRaw:0,quantityValid:0,lineCount:0,pages:new Set(),professionals:{}};g.quantityRaw+=p.quantityRaw;g.quantityValid+=p.quantityValid;g.lineCount+=p.lineCount;p.pages.forEach(x=>g.pages.add(x));for(const [n,q] of Object.entries(p.professionals))g.professionals[n]=(g.professionals[n]||0)+q;procGlobal[p.descriptionNormalized]=g}
     if(roleQty('first')!==firstPeople.size)snap.validations.push({level:'warning',code:'M1_QUANTITY_VS_PEOPLE',month:mk,message:`Primeira consulta: a fonte soma ${roleQty('first')} na coluna quantidade, mas contém ${firstPeople.size} pessoas distintas pelo nome exibido. A prévia usa pessoas distintas.`});
     if(roleQty('concluded')!==concludedPeople.size)snap.validations.push({level:'warning',code:'M2_QUANTITY_VS_PEOPLE',month:mk,message:`Tratamento concluído: a fonte soma ${roleQty('concluded')} na coluna quantidade, mas contém ${concludedPeople.size} pessoas distintas pelo nome exibido. A prévia usa pessoas distintas.`});
@@ -1015,15 +1018,20 @@ let imapsProdCache={key:'',v:null};
 function imapsProduction(unit=state.preferences.unit){
   const snapsAll=(state.snapshots||[]).filter(s=>s.profile==='celk_procedimentos_detalhado'&&!s.supersededBy&&(!unit||s.unit===unit)),key=`${unit||''}|${snapsAll.map(s=>s.id).join(',')}`;
   if(imapsProdCache.key===key)return imapsProdCache.v;
-  const months=[...new Set(snapsAll.flatMap(s=>Object.keys(s.dataByMonth||{})))].sort(),pc=new Map(),tc=new Map(),byMonth={},names={};
+  const months=[...new Set(snapsAll.flatMap(s=>Object.keys(s.dataByMonth||{})))].sort(),pc=new Map(),tc=new Map(),byMonth={},names={},D={},visits={};
   const add=(M,pac,prof,date)=>{if(!pac||!date)return;const k=`${pac}|${prof}|${date}`;if(!M.has(k))M.set(k,[pac,prof,date])};
   for(const mk of months){const b=byMonth[mk]={pcLines:0,tcLines:0,prev:0,indiv:0,art:0,rest:0,em:0,emUnknown:false,snaps:[]};
     for(const s of latestSnapshots('celk_procedimentos_detalhado',mk,unit)){const d=s.dataByMonth[mk];if(!d||d.kind!=='procedure')continue;b.snaps.push(s);Object.assign(names,s.patientNames||{});
       const em=orientEmOf(d);if(em==null)b.emUnknown=true;
       b.pcLines+=(d.firstPatients||[]).length;b.tcLines+=(d.concludedPatients||[]).length;b.em+=em||0;
       b.prev+=(Number(d.preventive)||0)-(em||0);b.indiv+=(Number(d.b5Denominator)||0)-(em||0);b.art+=Number(d.art)||0;b.rest+=Number(d.restorative)||0;
+      // v2.70: produção por dia (previsão do quadrimestre). Arquivo importado antes não tem: o mês fica marcado.
+      if(d.daily&&typeof d.daily==='object'){for(const [day,v] of Object.entries(d.daily)){const t=D[day]??=[0,0,0,0,0,0];for(let i=0;i<6;i++)t[i]+=Number(v[i])||0}}else b.noDaily=true;
       const n0=[pc.size,tc.size];
       for(const v of d.patientVisits||[]){
+        // Dias em que a pessoa veio, com o procedimento que resume o dia (lista de tratamentos abertos).
+        const pv=visits[v.id]??={age:null,d:{}};if(v.age!=null&&v.date>=(pv.ageAt||''))[pv.age,pv.ageAt]=[v.age,v.date];
+        for(const nm of [...(v.items||[]).filter(it=>!String(it[3]||'').includes('n')).map(it=>it[0]),...(v.items?.length?[]:v.procs||[])]){const a=pv.d[v.date];if(a==null||sbProcWeight(nm)<sbProcWeight(a))pv.d[v.date]=nm}
         if(Array.isArray(v.items)&&v.items.length){for(const it of v.items){const fl=String(it[3]||'');if(fl.includes('f'))add(pc,v.id,it[2]||'',v.date);if(fl.includes('c'))add(tc,v.id,it[2]||'',v.date)}}
         else{if((v.procs||[]).includes(PC_NAME))add(pc,v.id,'',v.date);if((v.procs||[]).includes(TC_NAME))add(tc,v.id,'',v.date)}}
       // Arquivo sem prontuário por atendimento (PDF ou importação antiga): a pessoa é reconhecida pelo nome, sem o dentista.
@@ -1031,7 +1039,8 @@ function imapsProduction(unit=state.preferences.unit){
       if(pc.size===n0[0])byName(pc,d.firstPatients);if(tc.size===n0[1])byName(tc,d.concludedPatients)}}
   const byDate=(a,b)=>a[2].localeCompare(b[2]),H={pc:[...pc.values()].sort(byDate),tc:[...tc.values()].sort(byDate)},F=imapsFirsts(H),countedByMonth={},repeatedByMonth={};
   for(const x of F.counted)(countedByMonth[x.date.slice(0,7)]??=[]).push(x);for(const x of F.repeated)(repeatedByMonth[x.date.slice(0,7)]??=[]).push(x);
-  const v={H,counted:F.counted,repeated:F.repeated,countedByMonth,repeatedByMonth,byMonth,names,months,histIni:months[0]||''};
+  for(const v of Object.values(D))for(let i=2;i<6;i++)v[i]=Math.round(v[i]*100)/100;
+  const v={H,counted:F.counted,repeated:F.repeated,countedByMonth,repeatedByMonth,byMonth,names,months,histIni:months[0]||'',D,visits};
   imapsProdCache={key,v};return v;
 }
 function imapsPatientName(P,pac){return P.names?.[pac]||patientNameFor(pac)||`Prontuário ${pac}`}
@@ -1076,6 +1085,150 @@ function imapsQuarter(year=state.preferences.year,q=state.preferences.quarter,un
     det:{pcContadas:n1,pcRepetidas:repetidas.length,pcRegistros:tot('pcLines'),repetidas,tc,esc,escUnicas:ids.size,escApprox:approx,escParticipacoes:sum(kids.map(k=>k.part)),escSemPratica:look.size,prev:tot('prev'),indiv:tot('indiv'),art:tot('art'),rest:tot('rest'),em:tot('em'),emUnknown:months.filter(m=>P.byMonth[m]?.emUnknown),hasProc,hasGroup,den1:d1,den3:d3,histIni:P.histIni,histPrecisa,histCompleto:!!P.histIni&&P.histIni<=histPrecisa.slice(0,7),extras:X}};
   imapsQCache={key,v};return v;
 }
+/* ---------- Saúde Bucal · análise da produção diária (v2.70, porte do chamada-monte-serrat) ----------
+   Previsão do fechamento do quadrimestre, ritmo semanal, teste de acerto, quadrimestres comparados e tratamentos abertos.
+   A produção fica guardada por dia, só com totais: [primeiras consultas (registros), conclusões (registros), preventivos,
+   procedimentos da lista da Nota B5, ART, restaurações e ART]. Preventivos e a lista da B5 já sem a "Orientação em higiene bucal". */
+function sbDay(s,n=1){const [y,m,d]=String(s).split('-').map(Number);return isoDate(new Date(y,m-1,d+n))}
+function sbWeekday(s){const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d).getDay()}
+function sbDaysBetween(a,b){const [y1,m1,d1]=String(a).split('-').map(Number),[y2,m2,d2]=String(b).split('-').map(Number);return Math.round((new Date(y2,m2-1,d2)-new Date(y1,m1-1,d1))/864e5)}
+function sbDailyFromRows(rows,mk,fileIni,fileFim){
+  const {year,month}=parseMonthKey(mk),mIni=`${mk}-01`,mFim=isoDate(new Date(year,month,0)),out={};if(!fileIni)return out;
+  // Todo dia entre o primeiro e o último registro do arquivo existe, mesmo sem produção: dia sem registro conta 0.
+  for(let s=fileIni>mIni?fileIni:mIni,b=fileFim<mFim?fileFim:mFim;s<=b;s=sbDay(s))out[s]=[0,0,0,0,0,0];
+  for(const r of rows){const v=out[isoDate(r.date)];if(!v)continue;const ro=procedureMatch(r.procedure).roles,q=Number(r.quantity)||0,em=ORIENT_EM_RE.test(norm(r.procedure))?q:0;
+    if(ro.includes('first'))v[0]++;if(ro.includes('concluded'))v[1]++;v[2]+=(ro.includes('preventive')?q:0)-em;v[3]+=(ro.includes('b5den')?q:0)-em;if(ro.includes('art'))v[4]+=q;if(ro.includes('restorative'))v[5]+=q}
+  for(const v of Object.values(out))for(let i=2;i<6;i++)v[i]=Math.round(v[i]*100)/100;
+  return out}
+// Feriados nacionais e de Florianópolis (23/03), com Carnaval, Sexta-feira Santa e Corpus Christi pela Páscoa.
+// Pontos facultativos e outros dias sem atendimento são marcados à mão (state.imaps.semAtend).
+function sbHolidays(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1,pascoa=n=>isoDate(new Date(y,mes-1,dia+n));
+  return new Set([...['01-01','03-23','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'].map(x=>`${y}-${x}`),pascoa(-48),pascoa(-47),pascoa(-2),pascoa(60)])}
+const SB_HOLIDAYS={};
+const sbIsHoliday=s=>(SB_HOLIDAYS[s.slice(0,4)]??=sbHolidays(+s.slice(0,4))).has(s);
+function sbWorkdays(ini,fim,off=[]){const sem=new Set(off),L=[];if(!ini||!fim)return L;for(let s=ini;s<=fim;s=sbDay(s)){const w=sbWeekday(s);if(w>0&&w<6&&!sbIsHoliday(s)&&!sem.has(s))L.push(s)}return L}
+// Semanas de segunda a sexta do período, com os dias úteis de cada uma. A produção da semana soma de segunda a domingo (de/ate),
+// como no chamada: na semana que começa antes do quadrimestre entram também os dias do mês anterior.
+function sbWeeks(ini,fim,off=[]){const por=new Map();for(const s of sbWorkdays(ini,fim,off)){const seg=sbDay(s,-((sbWeekday(s)+6)%7));if(!por.has(seg))por.set(seg,[]);por.get(seg).push(s)}
+  return [...por].map(([seg,dias])=>({seg,dias,de:seg,ate:sbDay(seg,6)}))}
+const sbSumDays=(D,days)=>{const t=[0,0,0,0,0,0];for(const s of days){const v=D[s];if(v)for(let i=0;i<6;i++)t[i]+=v[i]}return t};
+const sbDataDays=(D,ini,fim)=>Object.keys(D).filter(s=>s>=ini&&s<=fim);
+const sbQuantile=(v,p)=>{if(!v.length)return null;const a=[...v].sort((x,y)=>x-y);return a[Math.floor(p*(a.length-1))]};
+// Semanas inteiras já trabalhadas até "ate", com dados em todos os dias úteis: viram blocos para sortear (produção por dia útil).
+function sbBlocks(D,ate,weeks){const L=[];for(const w of weeks)if(w.dias.length>=3&&w.dias.at(-1)<=ate&&w.dias.every(s=>D[s]))L.push({seg:w.seg,taxa:sbSumDays(D,sbDataDays(D,w.de,w.ate)).map(x=>x/w.dias.length)});return L}
+// Sorteia, para cada semana que falta, uma semana inteira já trabalhada; as mais recentes pesam mais (meia-vida de 6 semanas).
+function sbSimulate(blocks,futures,runs,seed){let s=Math.abs(Math.floor(seed))%2147483646+1;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+  const p=blocks.map((_,i)=>Math.pow(.5,(blocks.length-1-i)/6)),tot=p.reduce((a,b)=>a+b,0);
+  const pick=()=>{let u=rnd()*tot;for(let i=0;i<blocks.length;i++){u-=p[i];if(u<=0)return blocks[i]}return blocks[blocks.length-1]};
+  return Array.from({length:runs},()=>futures.map(n=>pick().taxa.map(x=>x*n)))}
+// Com menos de 4 semanas inteiras no quadrimestre, entram também as 8 semanas antes dele.
+const sbBlocksQ=(D,ate,ini,weeks,off)=>{const b=sbBlocks(D,ate,weeks);return b.length>=4?b:[...sbBlocks(D,ate,sbWeeks(sbDay(ini,-56),sbDay(ini,-1),off)),...b]};
+const sbOff=m=>!!(m.falta||m.semDados);
+/* Os 8 indicadores com outras contagens: t = [pessoas com primeira consulta, conclusões, preventivos, procedimentos da lista,
+   ART, restaurações e ART]; esc = crianças na escovação. Denominadores informados e os indicadores 6 a 8 ficam como estão. */
+function sbWithCounts(Q,t,esc){return Q.list.map(m=>{if(sbOff(m))return m;const nd={M1:[t[0],m.d],M2:[t[1],t[0]],M3:esc==null?null:[esc,m.d],M4:[t[2],t[3]],M5:[t[4],t[5]]}[m.id];return nd&&!m.semDen?imapsMeasure(m.id,nd[0],nd[1]):m})}
+const sbNota=list=>imapsNota(list.map(x=>sbOff(x)?{...x,r:null,pontos:null}:x)).nota;
+const sbQuarterOf=s=>`${s.slice(0,4)}-Q${quarterOfMonth(+s.slice(5,7))}`;
+function sbQBounds(q){const ms=quarterMonths(+q.slice(0,4),+q.slice(-1)),l=parseMonthKey(ms[3]);return {ini:`${ms[0]}-01`,fim:isoDate(new Date(l.year,l.month,0))}}
+const sbQuarterLabel=q=>`${q.slice(-1)}º quadrimestre de ${q.slice(0,4)}`;
+/* Previsão do fechamento do quadrimestre. Soma ao que já está lançado o sorteio das semanas que faltam e repete; a previsão é
+   o meio das repetições e a faixa vai de 10% a 90% delas, alargada pelo fator k do teste de acerto. Primeiras consultas novas
+   descontam as repetidas (Nota B1) na mesma proporção do quadrimestre. A escovação não entra: depende da agenda das escolas. */
+function sbForecast(Q,D,op={}){
+  const off=op.off||[],k=op.k||1.6,runs=op.runs||2000,dt=Q.det,ref=op.ref||sbDay(Q.ini,-1);
+  const sem=sbWeeks(Q.ini,Q.fim,off),blocos=sbBlocksQ(D,ref,Q.ini,sem,off);
+  const semanas=sem.map(w=>{const faltam=w.dias.filter(s=>s>ref).length;return {seg:w.seg,dias:w.dias.length,faltam,lancado:sbSumDays(D,sbDataDays(D,w.de,faltam&&ref<w.ate?ref:w.ate))}});
+  const futuras=semanas.filter(w=>w.faltam),taxaNova=dt.pcRegistros?dt.pcContadas/dt.pcRegistros:1;
+  const atual=[dt.pcContadas,dt.tc,dt.prev,dt.indiv,dt.art,dt.rest];
+  const sims=futuras.length&&blocos.length?sbSimulate(blocos,futuras.map(w=>w.faltam),runs,Number(String(ref).replace(/\D/g,''))||1):[];
+  const finais=sims.map(S=>{const t=atual.slice();for(const w of S){t[0]+=w[0]*taxaNova;for(let i=1;i<6;i++)t[i]+=w[i]}return t});
+  const med=finais.length?atual.map((_,i)=>sbQuantile(finais.map(t=>t[i]),.5)):atual.slice();
+  const largas=finais.map(t=>{const o=t.map((x,i)=>Math.max(atual[i],med[i]+k*(x-med[i])));o[2]=Math.min(o[2],o[3]);o[4]=Math.min(o[4],o[5]);return o});
+  const faixas=atual.map((_,i)=>largas.length?[sbQuantile(largas.map(t=>t[i]),.1),sbQuantile(largas.map(t=>t[i]),.9)]:[atual[i],atual[i]]);
+  futuras.forEach((w,j)=>{w.prev=[0,1,2,3,4,5].map(i=>{const v=sims.map(S=>S[j][i]),m=sbQuantile(v,.5)||0;return [Math.max(0,m+k*((sbQuantile(v,.1)||0)-m)),m,m+k*((sbQuantile(v,.9)||0)-m)]})});
+  const msMed=sbWithCounts(Q,med,dt.esc),msRuns=largas.map(t=>sbWithCounts(Q,t,dt.esc)),notas=msRuns.map(sbNota).filter(v=>v!=null),PREVE=['M1','M2','M4','M5'];
+  const ind=Q.list.map((m,x)=>{
+    if(!(PREVE.includes(m.id)&&!sbOff(m)&&!m.semDen&&msRuns.length))return {m,hoje:m.r,med:m.r,lo:m.r,hi:m.r,chance:m.r!=null&&m.r>=m.rule.meta-1e-9?1:0,fixo:true};
+    const v=msRuns.map(ms=>ms[x].r).filter(r=>r!=null);
+    return {m,hoje:m.r,med:msMed[x].r,lo:sbQuantile(v,.1),hi:sbQuantile(v,.9),chance:v.length?v.filter(r=>r>=m.rule.meta-1e-9).length/v.length:0,fixo:false}});
+  const nMed=sbNota(msMed);
+  return {ref,k,semanas,atual,med,faixas,ind,taxaNova,blocos:blocos.length,diasResta:futuras.reduce((t,w)=>t+w.faltam,0),runs:largas.length,
+    imaps:{hoje:Q.nota,med:nMed,lo:notas.length?sbQuantile(notas,.1):nMed,hi:notas.length?sbQuantile(notas,.9):nMed,c65:notas.length?notas.filter(v=>v>=IMAPS_MIN).length/notas.length:(nMed!=null&&nMed>=IMAPS_MIN?1:0)}};
+}
+/* Teste de acerto: em cada quadrimestre inteiro guardado, finge estar com 25%, 40%, 55%, 70% e 85% dos dias úteis passados,
+   prevê o fechamento só com o que havia até ali e compara com o que fechou. Também confere quantas vezes o fechamento caiu
+   na faixa de 10% a 90% alargada por k, e escolhe o menor k que acerta 8 em 10 vezes (com menos de 15 checagens, fica 1,6). */
+function sbBacktest(D,off=[],runs=400){
+  const dias=Object.keys(D).sort(),FR=[.25,.4,.55,.7,.85],KS=[1,1.25,1.5,1.75,2,2.5,3];
+  const vazio={quads:[],linhas:FR.map(fr=>({fr,cont:null,razao:null,hoje:null,n:0})),cob:{},k:1.6,padrao:true,checagens:0};
+  if(!dias.length)return vazio;
+  const ultimo=dias.at(-1),quads=[...new Set(dias.map(sbQuarterOf))].filter(q=>{const {ini,fim}=sbQBounds(q),u=sbWorkdays(ini,fim,off);return ultimo>=fim&&u.length&&u.filter(s=>D[s]).length>=.9*u.length});
+  const err=FR.map(()=>({cont:[],razao:[],hoje:[]})),cob=Object.fromEntries(KS.map(k=>[k,[0,0]])),RZ=[[1,0],[2,3],[4,5]];
+  const dentro=(vals,med,real)=>{const lo=sbQuantile(vals,.1),hi=sbQuantile(vals,.9);for(const k of KS){cob[k][1]++;if(real>=med-k*(med-lo)-1e-9&&real<=med+k*(hi-med)+1e-9)cob[k][0]++}};
+  for(const q of quads){
+    const {ini,fim}=sbQBounds(q),sem=sbWeeks(ini,fim,off),uteis=sem.flatMap(w=>w.dias),real=sbSumDays(D,sbDataDays(D,ini,fim));
+    FR.forEach((fr,j)=>{
+      const corte=uteis[Math.max(0,Math.round(uteis.length*fr)-1)],blocos=sbBlocksQ(D,corte,ini,sem,off);if(!blocos.length)return;
+      const ate=sbSumDays(D,sbDataDays(D,ini,corte)),futuras=sem.map(w=>w.dias.filter(s=>s>corte).length).filter(Boolean);
+      const fin=sbSimulate(blocos,futuras,runs,(j+1)*7919+Number(q.replace(/\D/g,''))).map(S=>{const t=ate.slice();for(const w of S)for(let i=0;i<6;i++)t[i]+=w[i];return t});
+      const med=ate.map((_,i)=>sbQuantile(fin.map(t=>t[i]),.5));
+      for(let i=0;i<6;i++)if(real[i]>0){err[j].cont.push(100*Math.abs(med[i]-real[i])/real[i]);dentro(fin.map(t=>t[i]),med[i],real[i])}
+      for(const [a,b] of RZ)if(real[b]>0&&ate[b]>0&&med[b]>0){const r=real[a]/real[b],rs=fin.map(t=>t[b]?t[a]/t[b]:0);err[j].razao.push(100*Math.abs(sbQuantile(rs,.5)-r));err[j].hoje.push(100*Math.abs(ate[a]/ate[b]-r));dentro(rs,sbQuantile(rs,.5),r)}
+    });
+  }
+  const media=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:null,checagens=cob[1][1];
+  const frac=Object.fromEntries(KS.map(k=>[k,cob[k][1]?cob[k][0]/cob[k][1]:null])),padrao=checagens<15;
+  return {quads,linhas:FR.map((fr,j)=>({fr,cont:media(err[j].cont),razao:media(err[j].razao),hoje:media(err[j].hoje),n:err[j].cont.length})),cob:frac,checagens,padrao,k:padrao?1.6:(KS.find(k=>frac[k]>=.8)||3)};
+}
+// Acumulado semana a semana de cada quadrimestre com produção diária guardada.
+function sbQuads(D,off=[]){const dias=Object.keys(D).sort();if(!dias.length)return [];
+  return [...new Set(dias.map(sbQuarterOf))].map(q=>{const {ini,fim}=sbQBounds(q),sem=sbWeeks(ini,fim,off),com=sbDataDays(D,ini,fim).sort(),de=com[0],ate=com.at(-1);let acc=[0,0,0,0,0,0];const semanas=[];
+    for(const w of sem){if(w.dias[0]>ate)break;const t=sbSumDays(D,com.filter(s=>s>=w.seg&&s<=sbDay(w.seg,6)));acc=acc.map((x,i)=>x+t[i]);semanas.push(acc.slice())}
+    return {quad:q,de,ate,inteiro:ate>=fim,desdeInicio:!!sem.length&&de<=sbDay(sem[0].dias[0],3),semanas}})}
+/* Tratamentos abertos: para cada pessoa e dentista, a primeira consulta mais recente dos últimos 12 meses sem "tratamento
+   concluído" da pessoa depois dela (até a data de referência). */
+function sbOpen(H,ref){const desde=addMonthsIso(ref,-12),tcs={},ult={};
+  for(const [pac,,d] of H.tc)if(d<=ref)(tcs[pac]??=[]).push(d);
+  for(const [pac,prof,d] of H.pc){if(d>ref)continue;const k=`${pac}|${prof}`;if(!ult[k]||d>ult[k][2])ult[k]=[pac,prof,d]}
+  return Object.values(ult).filter(([pac,,d])=>d>=desde&&!(tcs[pac]||[]).some(t=>t>=d)).map(([pac,prof,pc])=>({pac,prof,pc,dias:sbDaysBetween(pc,ref)}))}
+// O procedimento que resume o dia da pessoa: conclusão e procedimentos clínicos antes da primeira consulta; preventivos atrás.
+const SB_PRIORITY=[/^TRATAMENTO CONCLUIDO/,/^TRATAMENTO RESTAURADOR ATRAUMATICO/,/^RESTAURACAO/,/^TRATAMENTO ENDODONTICO|^OBTURACAO|^PULPECTOMIA/,/^PULPOTOMIA/,/^EXODONTIA/,/^RASPAGEM/,/^SELAMENTO/,/^CAPEAMENTO/,/^ACESSO A POLPA/,/^PRIMEIRA CONSULTA/,/^PROFILAXIA/,/^APLICACAO/];
+const sbProcWeight=n=>{const t=norm(n),i=SB_PRIORITY.findIndex(r=>r.test(t));return i<0?99:i};
+const sbOffDays=()=>Array.isArray(state.imaps?.semAtend)?state.imaps.semAtend:[];
+// Último dia com produção diária dentro do quadrimestre (o "fim do relatório"); sem nenhum, o quadrimestre ainda não começou
+// nos arquivos (véspera do primeiro dia) ou já passou sem produção guardada (último dia).
+function sbRefDay(D,Q){let ref='',depois=false;for(const s in D){if(s>Q.fim){depois=true;continue}if(s>=Q.ini&&s>ref)ref=s}return ref||(depois?Q.fim:sbDay(Q.ini,-1))}
+let sbBtCache={key:'',v:null},sbMemo={key:''};
+// Previsão e teste de acerto só são refeitos quando muda a produção, um número informado ou os dias sem atendimento.
+// full=false: só o que a lista de tratamentos abertos precisa (sem a simulação, que leva mais tempo).
+function sbAnalysis(full=true){
+  const Q=imapsQuarter(),P=imapsProduction(),off=sbOffDays(),key=`${imapsQCache.key}|${off.join(',')}`;
+  if(sbMemo.key!==key)sbMemo={key,Q,P,D:P.D,ref:sbRefDay(P.D,Q),off,semDiario:Q.months.filter(m=>P.byMonth[m]?.noDaily),ab:null,A:null,F:null};
+  if(full&&!sbMemo.F){const btKey=`${imapsProdCache.key}|${off.join(',')}`;if(sbBtCache.key!==btKey)sbBtCache={key:btKey,v:sbBacktest(P.D,off)};
+    sbMemo.A=sbBtCache.v;sbMemo.F=sbForecast(Q,P.D,{off,k:sbMemo.A.k,ref:sbMemo.ref})}
+  return sbMemo;
+}
+// Tratamentos abertos com nome, idade, dentista, última vez que a pessoa veio e uma pista do que fazer.
+function sbOpenList(S=sbAnalysis(false)){
+  if(S.ab)return S.ab;const P=S.P,ref=S.ref;
+  S.ab=sbOpen(P.H,ref).map(x=>{
+    const pv=P.visits[x.pac],vis=pv?Object.entries(pv.d).filter(([d])=>d>=x.pc&&d<=ref).sort((a,b)=>a[0].localeCompare(b[0])):[],ult=vis.length?vis.at(-1):[x.pc,PC_NAME];
+    const semVir=sbDaysBetween(ult[0],ref),terminou=vis.length>=2&&semVir>45&&/^(RESTAURACAO|TRATAMENTO RESTAURADOR|RASPAGEM|PROFILAXIA)/.test(norm(ult[1]));
+    return {...x,nome:imapsPatientName(P,x.pac),idade:pv?.age,vis:Math.max(1,vis.length),ult:ult[0],ultProc:ult[1],semVir,dent:x.prof||'Sem profissional',pista:terminou?'t':vis.length<=1?'u':semVir>90?'l':'a'};
+  });
+  return S.ab;
+}
+// Quanto ainda precisa lançar da série i (registros) até o fim para fechar o indicador na meta, contando o previsto do resto.
+const SB_SERIE_IND={0:'M1',1:'M2',2:'M4',4:'M5'};
+function sbNeed(Q,F,i){const m=Q.ms[SB_SERIE_IND[i]],a=F.atual,md=F.med,meta=m.rule.meta/100;if(sbOff(m)||m.semDen)return null;
+  if(i===0)return (meta*m.d-a[0])/(F.taxaNova||1);if(i===1)return meta*md[0]-a[1];
+  const [n,d]=i===2?[2,3]:[4,5],fora=(md[d]-md[n])-(a[d]-a[n]);return (meta*(a[d]+fora)-a[n])/(1-meta)}
+// Simulador "e se": parte do fechamento previsto e soma o que foi escolhido. Preventivo a mais entra também no denominador
+// dos preventivos; ART a mais entra também nas restaurações; primeira consulta a mais aumenta o denominador do indicador 2.
+function sbSimulateWhatIf(S,s){const {Q,F}=S,t=F.med.slice();t[0]+=s.pc;t[1]+=s.tc;t[2]+=s.prev;t[3]+=s.prev+s.art;t[4]+=s.art;t[5]+=s.art;
+  const base=sbWithCounts(Q,F.med,Q.det.esc),ms=sbWithCounts(Q,t,Q.det.esc+s.esc);return {base,ms,nb:sbNota(base),n:sbNota(ms)}}
 function aggregateProcedureMonth(mk,unit=state.preferences.unit){
   const snaps=latestSnapshots('celk_procedimentos_detalhado',mk,unit);if(!snaps.length)return null;
   const keys=['firstConsultations','firstConsultationQuantity','treatmentsConcluded','treatmentConcludedQuantity','preventive','individualProcedures','art','restorative','b5Denominator','b3Numerator','b3Denominator'];const out=Object.fromEntries(keys.map(k=>[k,0]));out.snapshots=snaps;out.procedureCounts=[];out.crossRows=[];out.visitsList=[];
@@ -1804,19 +1957,239 @@ function imapsCardHTML(Q=imapsQuarter()){
     ${note.length?`<ul class="imaps-notes">${note.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</section>`;
 }
 function openImapsExtrasModal(){
-  const y=state.preferences.year,q=state.preferences.quarter,X=imapsExtras(y,q);
-  openModal(`<div class="modal-head"><div><h2 id="modalTitle">Indicadores 6, 7 e 8 · Q${q}/${y}</h2><p>Copie da planilha "Como é calculado o IMAPS" da SMS. Vale só para este quadrimestre.</p></div></div><form id="imapsForm"><div class="modal-body"><div class="form-grid">
+  const y=state.preferences.year,q=state.preferences.quarter,X=imapsExtras(y,q),{ini,fim}=sbQBounds(`${y}-Q${q}`),sem=sbOffDays().filter(d=>d>=ini&&d<=fim);
+  openModal(`<div class="modal-head"><div><h2 id="modalTitle">Números do quadrimestre · Q${q}/${y}</h2><p>Indicadores 6, 7 e 8: copie da planilha "Como é calculado o IMAPS" da SMS. Vale só para este quadrimestre.</p></div></div><form id="imapsForm"><div class="modal-body"><div class="form-grid">
     <label class="field"><span>6 · Vínculo e acompanhamento (%)</span><input id="imVin" inputmode="decimal" value="${esc(X.vinculo||'')}" placeholder="ex.: 81,03 ou 0,8103"></label>
     <label class="field"><span>7 · SUS como Escola (nota de 0 a 3)</span><input id="imSus" inputmode="decimal" value="${esc(X.sus||'')}" placeholder="ex.: 2"></label>
     <label class="field"><span>8 · Bolsa Família (%)</span><input id="imBol" inputmode="decimal" value="${esc(X.bolsa||'')}" placeholder="ex.: 52,4"></label></div>
-    <div class="notice" style="margin-top:12px">O vínculo fica fora da nota enquanto não for informado. SUS como Escola e Bolsa Família sem valor contam 0, como na planilha da SMS. Deixe em branco para apagar.</div></div>
+    <div class="notice" style="margin-top:12px">O vínculo fica fora da nota enquanto não for informado. SUS como Escola e Bolsa Família sem valor contam 0, como na planilha da SMS. Deixe em branco para apagar.</div>
+    <label class="field full" style="margin-top:14px"><span>Dias sem atendimento no quadrimestre (previsão)</span><textarea id="imSem" rows="2" placeholder="ex.: 24/12, 31/12">${esc(sem.map(d=>`${d.slice(8,10)}/${d.slice(5,7)}`).join(', '))}</textarea><small class="muted">Pontos facultativos, recesso, falta de material. Fins de semana e feriados nacionais e de Florianópolis já ficam fora. Usado no Fechamento previsto, no Ritmo semanal e no teste de acerto.</small></label></div>
     <div class="modal-foot"><button type="button" class="btn" data-close-modal>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>`);
   document.getElementById('imapsForm').onsubmit=e=>{e.preventDefault();const v=document.getElementById('imVin').value.trim(),su=document.getElementById('imSus').value.trim(),b=document.getElementById('imBol').value.trim();
+    const sd=sbParseOffDays(document.getElementById('imSem').value,y);if(sd.error){toast(`Dias sem atendimento: não entendi "${sd.error}". Use dd/mm, separados por vírgula.`);return}
     if(v&&imapsPct(v)==null){toast('Vínculo: informe uma porcentagem, como 81,03 ou 0,8103.');return}if(su&&imapsSus(su)==null){toast('SUS como Escola: informe uma nota de 0 a 3.');return}if(b&&imapsPct(b)==null){toast('Bolsa Família: informe uma porcentagem, como 52,4 ou 0,524.');return}
     const k=imapsExtrasKey(y,q),next={vinculo:v,sus:su,bolsa:b};state.imaps??={extras:{}};if(!v&&!su&&!b)delete state.imaps.extras[k];else state.imaps.extras[k]=next;
-    audit('imaps_extras_saved',{quarter:k,...next});queueSave();closeModal();refreshAll();toast('Indicadores 6, 7 e 8 salvos.')};
+    state.imaps.semAtend=[...new Set([...sbOffDays().filter(d=>d<ini||d>fim),...sd.days])].sort();
+    audit('imaps_extras_saved',{quarter:k,...next,semAtend:sd.days.length});queueSave();closeModal();refreshAll();toast('Números do quadrimestre salvos.')};
 }
+/* ---------- Saúde Bucal · subabas da página Municipal (v2.70, porte da aba Saúde Bucal do chamada-monte-serrat) ---------- */
+const SB_SUBS=[['ind','Indicadores'],['fech','Fechamento previsto'],['ritmo','Ritmo semanal'],['abertos','Tratamentos abertos'],['sim','Simulador'],['acerto','Acerto da previsão'],['quads','Quadrimestres']];
+const SB_SERIES=[['pc',0,'Primeiras consultas','primeiras consultas'],['tc',1,'Conclusões','conclusões'],['prev',2,'Preventivos','preventivos'],['art',4,'ART','ART']];
+const SB_SIM=[['tc','Conclusões a mais',150],['pc','Primeiras consultas a mais, sem conclusão',150],['prev','Preventivos a mais',600],['art','ART a mais',60],['esc','Crianças a mais na escovação',300]];
+const SB_PISTA={t:['Pode ter terminado sem lançar','success'],u:['Só veio na primeira consulta','warn'],l:['Sem vir há mais de 90 dias','bad'],a:['Em andamento','neutral']};
+const SB_FAIXAS=[['todos','Todos'],['f30','Até 30 dias'],['f90','31 a 90 dias'],['f180','91 a 180 dias'],['f365','Mais de 180 dias']];
+const SB_SHORT={M1:'Primeira consulta',M2:'Tratamento concluído',M3:'Escovação supervisionada',M4:'Preventivos',M5:'ART',M6:'Vínculo',M7:'SUS como Escola',M8:'Bolsa Família'};
+// Filtros da lista de tratamentos abertos e quantidades do simulador: só na memória, como os filtros da página Análise.
+const sbUI={faixa:'todos',dent:'',busca:'',lim:60,sim:{tc:0,pc:0,prev:0,art:0,esc:0}};
+const sbPlural=(n,a,b)=>`${fmtNum(n)} ${n===1?a:b}`;
+const sbDM=s=>s&&s.length>=10?`${s.slice(8,10)}/${s.slice(5,7)}`:'—';
+const sbChance=c=>c==null?'—':c>=.995?'> 99%':c<=.005?'< 1%':fmtPct(100*c,0);
+const sbTone=c=>c>=.8?'success':c>=.4?'warn':'bad';
+const sbStep=x=>{const p=Math.pow(10,Math.floor(Math.log10(Math.max(x,1e-9)))),f=x/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p};
+const sbFx=(v,d)=>v==null?'—':fmtNum(v,d??(Math.abs(v)<10?1:0));
+const sbSerie=()=>SB_SERIES.find(s=>s[0]===state.preferences.sbSerie)||SB_SERIES[0];
+const sbQKey=Q=>`${Q.year}-Q${Q.q}`;
+const sbMissText=m=>m.semDados?'Sem relatório no quadrimestre.':IMAPS_INFORMED.includes(m.id)?'Não informado.':'Falta o denominador do quadrimestre.';
+const sbNotice=(cls,html)=>`<div class="notice ${cls}">${html}</div>`;
+const sbFacts=l=>`<div class="sb-facts">${l.map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>`;
+const sbHead=(sub,title,text,extra='')=>`<div class="ov-panel-h sb-head"><div><h2>${title}</h2>${text?`<p>${text}</p>`:''}</div><div class="sb-acts">${extra}<button type="button" class="btn small" data-sb-how="${sub}"><span data-icon="info"></span>Como é calculado</button></div></div>`;
+const sbSerieChips=()=>`<div class="pq-chips" role="group" aria-label="O que mostrar">${SB_SERIES.map(([k,,t])=>`<button type="button" class="pq-chip${sbSerie()[0]===k?' on':''}" data-sb-serie="${k}" aria-pressed="${sbSerie()[0]===k}">${t}</button>`).join('')}</div>`;
+function sbNavHTML(sub,nAb){
+  return `<div class="sb-nav"><nav class="pq-chips sb-subs" role="tablist" aria-label="Análises da Saúde Bucal">${SB_SUBS.map(([k,t])=>`<button type="button" role="tab" aria-selected="${sub===k}" class="pq-chip${sub===k?' on':''}" data-sb-sub="${k}">${t}${k==='abertos'&&nAb?`<span class="f">${fmtNum(nAb)}</span>`:''}</button>`).join('')}</nav>
+    <div class="sb-acts"><button type="button" class="btn small" data-imaps-extras>Informar números</button><button type="button" class="btn small primary" data-sb-report><span data-icon="print"></span>Relatório em PDF</button></div></div>`;
+}
+function sbPrevNotice(S){
+  const {Q,F}=S,out=[];
+  if(S.semDiario.length)out.push(sbNotice('warn',`<strong>Importe de novo o Procedimentos Detalhado de ${esc(S.semDiario.map(m=>fmtMonth(m,true)).join(', '))}.</strong> O arquivo foi importado antes da versão 2.70 e não tem a produção de cada dia, que a previsão usa.`));
+  if(!F.diasResta)out.push(sbNotice('',`Os relatórios já vão até o fim do ${esc(sbQuarterLabel(sbQKey(Q)))}: os valores são os do fechamento.`));
+  else if(!F.runs)out.push(sbNotice('warn','Ainda não há semanas inteiras trabalhadas para sortear. A previsão aparece depois da primeira semana completa do quadrimestre nos relatórios importados.'));
+  else{const atraso=sbDaysBetween(F.ref,isoDate(new Date()));if(atraso>7)out.push(sbNotice('warn',`Os relatórios vão até ${fmtDate(F.ref)}. Os dias úteis depois dele entram como previsão: importe um Procedimentos Detalhado mais novo para a conta ficar mais certa.`))}
+  return out.join('');
+}
+function sbFechHTML(S){
+  const {Q,F}=S,I=F.imaps,fimC=sbDM(Q.fim),comPrev=F.runs>0,faixa=(lo,hi,f)=>lo!=null&&hi!=null&&hi-lo>=.05?`provável de ${f(lo)} a ${f(hi)}`:'',fx=faixa(I.lo,I.hi,v=>fmtNum(v,1));
+  const facts=sbFacts([[I.hoje==null?'—':fmtNum(I.hoje,1),'IMAPS da Saúde Bucal hoje'],[I.med==null?'—':fmtNum(I.med,1),`previsto para ${fimC}${fx?` · ${fx}`:''}`],[comPrev?sbChance(I.c65):I.med!=null&&I.med>=IMAPS_MIN?'sim':'não',comPrev?`de chance de fechar com ${IMAPS_MIN} ou mais`:`fecha com ${IMAPS_MIN} ou mais`],[sbPlural(F.diasResta,'dia útil','dias úteis'),F.diasResta?`depois de ${sbDM(F.ref)} (fim dos relatórios) até ${fimC}`:`até ${fimC}`]]);
+  const linha=x=>{
+    const m=x.m,r=m.rule,nome=`<div class="n"><b>${m.id}</b> ${esc(SB_SHORT[m.id])}<small>meta ${fmtPct(r.meta,0)} · corte ${fmtPct(r.cutoff,0)}</small></div>`;
+    if(sbOff(m)||x.hoje==null)return `<div class="sb-reg-l">${nome}<div class="sb-reg-vazio">${sbMissText(m)}</div><div class="v"></div><div class="ch"></div></div>`;
+    const vals=[x.hoje,x.med,x.lo,x.hi].filter(v=>v!=null),max=Math.max(r.meta*1.25,...vals.map(v=>v*1.08)),X=v=>Math.max(0,Math.min(100,100*(v||0)/max)).toFixed(2);
+    const trilho=`<div class="sb-reg" role="img" aria-label="${esc(SB_SHORT[m.id])}: hoje ${fmtPct(x.hoje,1)}${x.fixo?'':`, previsto ${fmtPct(x.med,1)}`}; meta ${fmtPct(r.meta,0)}"><i class="t"></i><i class="ok" style="left:${X(r.meta)}%"></i><i class="c" style="left:${X(r.cutoff)}%"></i><i class="m" style="left:${X(r.meta)}%"></i>${x.fixo?'':`<i class="f" style="left:${X(x.lo)}%;width:${Math.max(.8,X(x.hi)-X(x.lo)).toFixed(2)}%"></i><i class="p" style="left:${X(x.med)}%"></i>`}<i class="h" style="left:${X(x.hoje)}%"></i></div>`;
+    const v=x.fixo?`<b>${fmtPct(x.hoje,1)}</b><small>${m.id==='M3'?'a escovação não entra na previsão':'número do CS, não muda'}</small>`:`<b>${fmtPct(x.hoje,1)} → ${fmtPct(x.med,1)}</b><small>${faixa(x.lo,x.hi,v=>fmtPct(v,1))||'sem variação prevista'}</small>`;
+    const ch=x.fixo?pill(x.chance?'na meta':'fora da meta','neutral no-dot'):pill(sbChance(x.chance),`${sbTone(x.chance)} no-dot`);
+    return `<div class="sb-reg-l">${nome}${trilho}<div class="v">${v}</div><div class="ch">${ch}</div></div>`};
+  const leg='<div class="sb-leg"><span><i class="h"></i>Hoje</span><span><i class="p"></i>Previsto</span><span><i class="f"></i>Faixa provável</span><span><i class="c"></i>Corte</span><span><i class="m"></i>Meta</span></div>';
+  const nota=comPrev?`Conta com o que está lançado até ${fmtDate(F.ref)} e, para cada semana que falta, sorteia uma das ${sbPlural(F.blocos,'semana já trabalhada','semanas já trabalhadas')}, ${fmtNum(F.runs)} vezes. Na faixa provável caem 8 de cada 10 fechamentos (fator ${fmtNum(F.k,2)}, do teste de acerto).`:'';
+  return `<section class="card sb-card" aria-label="Fechamento previsto">${sbHead('fech','Fechamento previsto',`Onde cada indicador está hoje e onde deve fechar em ${fimC} se o CS seguir no ritmo que vem tendo, com a chance de fechar na meta.`)}
+    <div class="sb-an">${sbPrevNotice(S)}${facts}${leg}
+      <div class="sb-regs"><div class="sb-reg-l cab" aria-hidden="true"><div class="n">Indicador</div><div></div><div class="v">Hoje → previsto</div><div class="ch">Chance da meta</div></div>${F.ind.map(linha).join('')}</div>
+      ${nota?`<p class="sb-dica">${nota}</p>`:''}</div></section>`;
+}
+function sbRitmoHTML(S){
+  const {Q,F}=S,[,i,nome,minus]=sbSerie(),W=F.semanas,n=W.length;
+  if(!n)return `<section class="card sb-card">${sbHead('ritmo','Ritmo semanal','')}<div class="sb-an"><p class="sb-dica">Sem semanas neste quadrimestre.</p></div></section>`;
+  const need=sbNeed(Q,F,i),porDia=need!=null&&need>0&&F.diasResta?need/F.diasResta:null,altura=w=>w.lancado[i]+(w.prev?w.prev[i][2]:0);
+  const topo=Math.max(1,...W.map(altura),...W.map(w=>porDia?w.lancado[i]+porDia*w.faltam:0))*1.08,passo=sbStep(topo/4),teto=Math.ceil(topo/passo)*passo;
+  const Wd=760,Hh=260,ml=44,mr=8,mt=12,mb=30,bw=(Wd-ml-mr)/n,Y=v=>mt+(Hh-mt-mb)*(1-v/teto),x0=j=>ml+j*bw,f1=v=>v.toFixed(1);
+  let g=`<defs><pattern id="sbHach" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="hf"/><line x1="0" y1="0" x2="0" y2="6" class="hl"/></pattern></defs>`;
+  for(let v=0;v<=teto+1e-9;v+=passo)g+=`<line x1="${ml}" x2="${Wd-mr}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="grade"/><text x="${ml-6}" y="${f1(Y(v)+4)}" text-anchor="end" class="eixo">${fmtNum(v)}</text>`;
+  const cada=n>12?2:1,pad=Math.min(6,bw*.18);
+  W.forEach((w,j)=>{
+    const x=x0(j)+pad,l=w.lancado[i],larg=bw-2*pad,tt=[`Semana de ${sbDM(w.seg)} (${sbPlural(w.dias,'dia útil','dias úteis')})`,`lançado: ${fmtNum(l,l%1?1:0)}`];
+    let b=l>0?`<rect x="${f1(x)}" y="${f1(Y(l))}" width="${f1(larg)}" height="${f1(Y(0)-Y(l))}" class="l"/>`:'';
+    if(w.prev){
+      const [lo,me,hi]=w.prev[i],cx=x+larg/2;tt.push(`previsto para ${sbPlural(w.faltam,'dia que falta','dias que faltam')}: ${fmtNum(me)} (provável de ${fmtNum(lo)} a ${fmtNum(hi)})`);
+      b+=`<rect x="${f1(x)}" y="${f1(Y(l+me))}" width="${f1(larg)}" height="${f1(Math.max(0,Y(l)-Y(l+me)))}" class="pv"/><line x1="${f1(cx)}" x2="${f1(cx)}" y1="${f1(Y(l+lo))}" y2="${f1(Y(l+hi))}" class="bigode"/><line x1="${f1(cx-4)}" x2="${f1(cx+4)}" y1="${f1(Y(l+hi))}" y2="${f1(Y(l+hi))}" class="bigode"/><line x1="${f1(cx-4)}" x2="${f1(cx+4)}" y1="${f1(Y(l+lo))}" y2="${f1(Y(l+lo))}" class="bigode"/>`;
+      if(porDia){const yy=Y(l+porDia*w.faltam);b+=`<line x1="${f1(x0(j)+1)}" x2="${f1(x0(j)+bw-1)}" y1="${f1(yy)}" y2="${f1(yy)}" class="precisa"/>`;tt.push(`para a meta: ${fmtNum(l+porDia*w.faltam)}`)}
+    }
+    g+=`<g><title>${esc(tt.join(' · '))}</title>${b}</g>`;
+    if(j%cada===0)g+=`<text x="${f1(x0(j)+bw/2)}" y="${Hh-10}" text-anchor="middle" class="eixo">${sbDM(w.seg)}</text>`;
+  });
+  const jRef=W.findIndex(w=>w.faltam);
+  if(jRef>0||(jRef===0&&W[0].faltam<W[0].dias)){const xr=x0(jRef)+(W[jRef].faltam<W[jRef].dias?bw*(1-W[jRef].faltam/W[jRef].dias):0);g+=`<line x1="${f1(xr)}" x2="${f1(xr)}" y1="${mt}" y2="${Hh-mb}" class="hoje"/><text x="${f1(xr+4)}" y="${mt+10}" class="eixo">dados até ${sbDM(F.ref)}</text>`}
+  const svg=`<svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="${esc(nome)} por semana no ${esc(sbQuarterLabel(sbQKey(Q)))}">${g}</svg>`;
+  const inteiras=W.filter(w=>!w.faltam&&w.dias>=3).slice(-4),media=inteiras.length?inteiras.reduce((t,w)=>t+w.lancado[i]/w.dias*5,0)/inteiras.length:null;
+  const previsto=W.reduce((t,w)=>t+(w.prev?w.prev[i][1]:0),0),porSem=F.diasResta?previsto/F.diasResta*5:null,m=Q.ms[SB_SERIE_IND[i]],frases=[];
+  if(media!=null)frases.push(`Nas últimas ${sbPlural(inteiras.length,'semana inteira','semanas inteiras')}, ${sbFx(media)} ${minus} por semana de 5 dias.`);
+  if(F.diasResta&&need!=null)frases.push(need<=0?`Para fechar o ${m.id} em ${fmtPct(m.rule.meta,0)}, não precisa de mais nada além do previsto${i===1?' para as primeiras consultas':''}.`:`Para fechar o ${m.id} em ${fmtPct(m.rule.meta,0)}, faltam ${fmtNum(Math.ceil(need))} ${minus} em ${sbPlural(F.diasResta,'dia útil','dias úteis')}: <b>${sbFx(porDia*5)} por semana</b>, contra ${sbFx(porSem)} no ritmo previsto.`);
+  else if(need==null)frases.push(`O ${m.id} precisa do denominador do quadrimestre para calcular quanto falta.`);
+  const leg=`<div class="sb-leg"><span><i class="l"></i>Lançado</span>${F.diasResta?'<span><i class="pv"></i>Previsto, com a faixa provável</span>':''}${porDia?'<span><i class="precisa"></i>Preciso para a meta</span>':''}</div>`;
+  return `<section class="card sb-card" aria-label="Ritmo semanal">${sbHead('ritmo','Ritmo semanal','Quanto o CS lançou em cada semana, o que deve vir nas semanas que faltam e quanto precisaria por semana para chegar na meta.')}
+    <div class="sb-an">${sbSerieChips()}${sbPrevNotice(S)}<div class="sb-graf">${svg}</div>${leg}<p class="sb-frase">${frases.join(' ')}</p></div></section>`;
+}
+const sbInFaixa=(x,k)=>k==='todos'||(k==='f30'?x.dias<=30:k==='f90'?x.dias>30&&x.dias<=90:k==='f180'?x.dias>90&&x.dias<=180:x.dias>180);
+// Conclusões a mais que garantem a meta do M2 mesmo no cenário ruim (muitas primeiras consultas e poucas conclusões).
+function sbGuarantee(S){const {Q,F}=S,m2=Q.ms.M2;return F.runs&&!sbOff(m2)&&!m2.semDen?Math.max(0,Math.ceil(m2.rule.meta/100*F.faixas[0][1]-F.faixas[1][0]-1e-9)):null}
+function sbAbertosHTML(S){
+  const {Q}=S,L0=sbOpenList(S),f=sbUI,dents=[...new Set(L0.map(x=>x.dent))].sort((a,b)=>a.localeCompare(b,'pt-BR')),dent=dents.includes(f.dent)?f.dent:'';
+  const b=norm(f.busca),bd=String(f.busca||'').replace(/\D/g,''),base=L0.filter(x=>!dent||x.dent===dent);
+  const L=base.filter(x=>sbInFaixa(x,f.faixa)&&(!b||norm(x.nome).includes(b)||(bd&&String(x.pac).includes(bd)))).sort((a,c)=>(a.pista==='t'?0:1)-(c.pista==='t'?0:1)||c.dias-a.dias||a.nome.localeCompare(c.nome,'pt-BR'));
+  const garante=sbGuarantee(S),conta=k=>L0.filter(x=>x.pista===k).length;
+  const facts=sbFacts([[fmtNum(L0.length),'tratamentos abertos'],[fmtNum(conta('t')),'podem ter terminado sem lançar'],[fmtNum(conta('u')),'só vieram na primeira consulta'],[garante==null?'—':fmtNum(garante),garante===0?'conclusões a mais: o M2 fecha na meta mesmo no cenário ruim':'conclusões a mais garantem a meta do M2, mesmo no cenário ruim']]);
+  const chips=SB_FAIXAS.map(([k,t])=>`<button type="button" class="pq-chip${f.faixa===k?' on':''}" data-sb-faixa="${k}" aria-pressed="${f.faixa===k}">${t}<span class="f">${fmtNum(base.filter(x=>sbInFaixa(x,k)).length)}</span></button>`).join('');
+  const filtros=`<div class="sb-ab-filtros"><div class="pq-chips" role="group" aria-label="Tempo desde a primeira consulta">${chips}</div><div class="sb-ab-campos"><select class="filter" data-sb-dent aria-label="Dentista"><option value="">Todos os dentistas</option>${dents.map(d=>`<option value="${esc(d)}"${d===dent?' selected':''}>${esc(d)}</option>`).join('')}</select><input id="sbBusca" class="filter" type="search" data-sb-busca value="${esc(f.busca)}" placeholder="Nome ou prontuário" aria-label="Buscar por nome ou prontuário" autocomplete="off"></div></div>`;
+  const lim=f.lim,linhas=L.slice(0,lim).map(x=>`<tr><td data-l="Paciente"><b>${esc(x.nome)}</b><small>prontuário ${esc(String(x.pac).replace(/^n:/,'—'))}${x.idade!=null?` · ${fmtNum(x.idade)} ${x.idade===1?'ano':'anos'}`:''}</small></td><td data-l="Dentista">${esc(x.dent)}</td><td data-l="1ª consulta" class="num">${fmtDate(x.pc)}<small>há ${sbPlural(x.dias,'dia','dias')}</small></td><td data-l="Última vez" class="num">${fmtDate(x.ult)}<small>${esc(x.ultProc)}</small></td><td data-l="Visitas" class="num">${x.vis}</td><td data-l="Pista">${pill(SB_PISTA[x.pista][0],SB_PISTA[x.pista][1]+' no-dot')}</td></tr>`).join('');
+  const tabela=L.length?`<div class="sb-ab-tab"><table class="sb-ab"><thead><tr><th>Paciente</th><th>Dentista</th><th class="num">1ª consulta</th><th class="num">Última vez</th><th class="num">Visitas</th><th>Pista</th></tr></thead><tbody>${linhas}</tbody></table></div>${L.length>lim?`<button type="button" class="btn small sb-mais" data-sb-more>Mostrar mais ${fmtNum(Math.min(60,L.length-lim))} de ${fmtNum(L.length-lim)}</button>`:''}`:`<p class="sb-dica">${L0.length?'Ninguém com estes filtros.':'Nenhum tratamento aberto nos relatórios importados.'}</p>`;
+  const H=S.P.H,semHist=H.pc.length&&H.pc[0][2]>addMonthsIso(S.ref,-12)?sbNotice('',`A produção importada começa em ${fmtDate(H.pc[0][2])}. Importe o Procedimentos Detalhado dos 12 meses anteriores para a lista ter todas as primeiras consultas que ainda valem.`):'';
+  return `<section class="card sb-card" aria-label="Tratamentos abertos">${sbHead('abertos','Tratamentos abertos',`Quem teve primeira consulta nos 12 meses até ${fmtDate(S.ref)} e ainda não tem tratamento concluído lançado. Cada conclusão lançada até ${sbDM(Q.fim)} soma no M2 sem aumentar o denominador.`)}
+    <div class="sb-an">${semHist}${facts}${filtros}${tabela}<p class="sb-dica">Os nomes vêm dos relatórios importados e ficam só neste navegador. O relatório do CELK não traz telefone: para ligar, abra o prontuário pelo número.</p></div></section>`;
+}
+function sbSimResHTML(S){
+  const x=sbSimulateWhatIf(S,sbUI.sim),d=x.n!=null&&x.nb!=null?x.n-x.nb:null;
+  const linhas=x.ms.map((m,j)=>{const b=x.base[j];if(sbOff(m)&&!IMAPS_KEEP.includes(m.id))return '';const mud=Math.abs((m.r??0)-(b.r??0))>1e-9,pm=Math.abs((m.pontos??0)-(b.pontos??0))>1e-9,cls=pm?(m.pontos>b.pontos?'sobe':'desce'):'';
+    return `<tr class="${cls}"><td><b>${m.id}</b> ${esc(SB_SHORT[m.id])}</td><td class="num">${fmtPct(b.r,1)}${mud?` → <b>${fmtPct(m.r,1)}</b>`:''}</td><td class="num">${fmtNum(100*(b.pontos||0),1)}${pm?` → <b>${fmtNum(100*(m.pontos||0),1)}</b>`:''}</td></tr>`}).join('');
+  const tom=d==null||Math.abs(d)<.05?'':d>0?'sobe':'desce';
+  return `<div class="sb-sim-nota"><div><span>IMAPS previsto</span><b>${x.nb==null?'—':fmtNum(x.nb,1)}</b></div><div class="seta" aria-hidden="true">→</div><div class="${tom}"><span>com o que você colocou</span><b>${x.n==null?'—':fmtNum(x.n,1)}</b><small>${d==null?'':Math.abs(d)<.05?'sem mudança':`${d>0?'+':''}${fmtNum(d,1)} ponto${Math.abs(d)<1.05&&Math.abs(d)>=.95?'':'s'}`}</small></div></div>
+    <table class="sb-sim-tab"><thead><tr><th>Indicador</th><th class="num">Fechamento</th><th class="num">Pontos</th></tr></thead><tbody>${linhas}</tbody></table>`;
+}
+function sbSimHTML(S){
+  const {Q}=S,semEsc=sbOff(Q.ms.M3)||Q.ms.M3.semDen;if(semEsc)sbUI.sim.esc=0;
+  const ctl=([k,rot,max])=>{const off=k==='esc'&&semEsc;return `<label class="sb-sim-c${off?' off':''}"><span>${rot}${off?'<small>confirme o denominador do M3 (crianças de 6 a 12 anos)</small>':''}</span><input type="range" min="0" max="${max}" step="1" value="${off?0:sbUI.sim[k]}" data-sb-sim="${k}" id="sbSim_${k}"${off?' disabled':''} aria-label="${rot}"><b id="sbSimV_${k}">+${off?0:sbUI.sim[k]}</b></label>`};
+  const prontos=[['tc:40','Mutirão de 40 conclusões'],['esc:120','Escovação numa escola (120 crianças)'],['art:15','15 ART a mais'],['pc:40','40 primeiras consultas sem concluir'],['zero','Zerar']].filter(([v])=>!(v.startsWith('esc')&&semEsc));
+  return `<section class="card sb-card" aria-label="Simulador">${sbHead('sim','Simulador "e se"',`Mexa nas quantidades a mais até ${sbDM(Q.fim)} e veja o IMAPS da Saúde Bucal mudar. Parte do fechamento previsto.`)}
+    <div class="sb-an">${sbPrevNotice(S)}<div class="pq-chips" role="group" aria-label="Exemplos prontos">${prontos.map(([v,t])=>`<button type="button" class="pq-chip" data-sb-simp="${v}">${t}</button>`).join('')}</div>
+      <div class="sb-sim"><div class="sb-sim-ctl">${SB_SIM.map(ctl).join('')}</div><div class="sb-sim-res" id="sbSimRes" aria-live="polite">${sbSimResHTML(S)}</div></div></div></section>`;
+}
+function sbAcertoHTML(S){
+  const A=S.A,cab=sbHead('acerto','Acerto da previsão','Quanto a previsão errou nos quadrimestres anteriores, no mesmo ponto do quadrimestre. Mostra quanto dá para confiar no fechamento previsto.');
+  const teste='No teste feito no chamada-monte-serrat com a produção real do CS em 2026 (2º e 3º quadrimestres, só totais por dia), prever as contagens errou de 1 a 5 pontos nas porcentagens; esticar a tendência da porcentagem errou até 33 pontos no começo do quadrimestre. A faixa só da simulação acertou 52% das vezes; alargada 1,6 vez, 77%.';
+  if(!A.quads.length)return `<section class="card sb-card" aria-label="Acerto da previsão">${cab}<div class="sb-an">${sbNotice('','<strong>Ainda não há quadrimestre inteiro com a produção de cada dia.</strong> Importe o Procedimentos Detalhado de um quadrimestre que já fechou. Até lá, a faixa provável usa o fator 1,6.')}<p class="sb-frase">${teste}</p></div></section>`;
+  const L=A.linhas.filter(l=>l.n),Wd=760,Hh=230,ml=48,mr=16,mt=20,mb=34,f1=v=>v.toFixed(1);
+  const topo=Math.max(1,...L.flatMap(l=>[l.razao||0,l.hoje||0]))*1.12,passo=sbStep(topo/4),teto=Math.ceil(topo/passo)*passo;
+  const X=fr=>ml+(Wd-ml-mr)*(fr-.2)/.7,Y=v=>mt+(Hh-mt-mb)*(1-v/teto);
+  let g='';
+  for(let v=0;v<=teto+1e-9;v+=passo)g+=`<line x1="${ml}" x2="${Wd-mr}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="grade"/><text x="${ml-6}" y="${f1(Y(v)+4)}" text-anchor="end" class="eixo">${fmtNum(v,passo<1?1:0)}</text>`;
+  for(const l of A.linhas)g+=`<text x="${f1(X(l.fr))}" y="${Hh-12}" text-anchor="middle" class="eixo">${fmtNum(100*l.fr)}%</text>`;
+  const serie=(k,cls)=>{const pts=L.filter(l=>l[k]!=null);return pts.length?`<polyline points="${pts.map(l=>`${f1(X(l.fr))},${f1(Y(l[k]))}`).join(' ')}" class="${cls}"/>${pts.map(l=>`<circle cx="${f1(X(l.fr))}" cy="${f1(Y(l[k]))}" r="4" class="${cls}"><title>${fmtNum(100*l.fr)}% do quadrimestre: ${fmtNum(l[k],1)} pontos</title></circle>`).join('')}`:''};
+  g+=serie('hoje','cinza')+serie('razao','azul')+`<text x="${ml-6}" y="${mt-6}" text-anchor="end" class="eixo">pontos</text>`;
+  const svg=`<svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="Erro médio da previsão, em pontos percentuais, pela parte do quadrimestre já passada">${g}</svg>`;
+  const tab=`<div class="sb-tab"><table class="sb-ac-tab"><thead><tr><th>Parte já passada</th><th class="num">Erro nas contagens</th><th class="num">Erro nas porcentagens</th><th class="num">Se usasse o valor do dia</th><th class="num">Checagens</th></tr></thead><tbody>${A.linhas.map(l=>`<tr><td>${fmtNum(100*l.fr)}%</td><td class="num">${l.cont==null?'—':fmtPct(l.cont,1)}</td><td class="num">${l.razao==null?'—':`${fmtNum(l.razao,1)} pontos`}</td><td class="num">${l.hoje==null?'—':`${fmtNum(l.hoje,1)} pontos`}</td><td class="num">${fmtNum(l.n)}</td></tr>`).join('')}</tbody></table></div>`;
+  const KS=Object.keys(A.cob).map(Number).sort((a,b)=>a-b),cob=KS.map(k=>`<div class="sb-cob${k===A.k&&!A.padrao?' on':''}"><span>${fmtNum(k,2)}×</span><div class="b"><i style="width:${(100*(A.cob[k]||0)).toFixed(1)}%"></i><b style="left:80%"></b></div><em>${fmtPct(100*(A.cob[k]||0),0)}</em></div>`).join('');
+  const frase=`Testado ${A.quads.length===1?`no ${sbQuarterLabel(A.quads[0])}`:`em ${A.quads.map(sbQuarterLabel).join(', ')}`}, com ${sbPlural(A.checagens,'checagem','checagens')}. ${A.padrao?'Ainda são poucas checagens (menos de 15): a faixa provável continua com o fator 1,6 do teste de 2026.':`A faixa provável usa o fator ${fmtNum(A.k,2)}, o menor que acertou pelo menos 8 em 10 vezes${A.cob[A.k]!=null&&A.cob[A.k]<.8?' (nenhum fator chegou a 8 em 10: fica o maior, 3)':''}.`}`;
+  return `<section class="card sb-card" aria-label="Acerto da previsão">${cab}<div class="sb-an"><div class="sb-leg"><span><i class="az"></i>Erro da previsão, nas porcentagens</span><span><i class="ci"></i>Erro se usasse o valor do dia</span></div><div class="sb-graf">${svg}</div>${tab}
+    <div class="sb-cobs"><p><b>Quantas vezes o fechamento caiu dentro da faixa</b>, com a faixa alargada por cada fator. O certo é perto de 8 em 10 (linha).</p>${cob}</div><p class="sb-frase">${frase}</p></div></section>`;
+}
+// Projeção do acumulado do quadrimestre atual até o fim, semana a semana, com o previsto de cada semana que falta.
+function sbProjection(F,atual,i){const proj=[];if(!(atual&&F.diasResta))return proj;let acc=atual.semanas.at(-1)[i];const len=atual.semanas.length;proj.push([len,acc]);let extra=F.semanas[len-1]?.prev?F.semanas[len-1].prev[i][1]:0;for(let j=len;j<F.semanas.length;j++){acc+=(F.semanas[j].prev?F.semanas[j].prev[i][1]:0)+extra;extra=0;proj.push([j+1,acc])}if(proj.length===1)proj.push([len,acc+extra]);return proj}
+function sbQuadsHTML(S){
+  const {Q,F}=S,[,i,nome,minus]=sbSerie(),QQ=sbQuads(S.D,S.off).filter(q=>q.desdeInicio&&q.semanas.length),atual=QQ.find(q=>q.quad===sbQKey(Q)),outros=QQ.filter(q=>q.quad<sbQKey(Q)).slice(-3);
+  const cab=sbHead('quads','Quadrimestres comparados','O acumulado deste quadrimestre, semana a semana, sobre o dos anteriores.');
+  if(!atual&&!outros.length)return `<section class="card sb-card">${cab}<div class="sb-an">${sbNotice('','Os relatórios importados não têm a produção de cada dia desde o primeiro dia de nenhum quadrimestre.')}</div></section>`;
+  const proj=sbProjection(F,atual,i),nSem=Math.max(F.semanas.length,...QQ.map(q=>q.semanas.length)),Wd=760,Hh=270,ml=48,mr=14,mt=12,mb=32,f1=v=>v.toFixed(1),qs=[atual,...outros].filter(Boolean);
+  const topo=Math.max(1,...qs.map(q=>q.semanas.at(-1)[i]),...proj.map(p=>p[1]))*1.08,passo=sbStep(topo/4),teto=Math.ceil(topo/passo)*passo;
+  const X=s=>ml+(Wd-ml-mr)*(s-1)/Math.max(1,nSem-1),Y=v=>mt+(Hh-mt-mb)*(1-v/teto);
+  let g='';
+  for(let v=0;v<=teto+1e-9;v+=passo)g+=`<line x1="${ml}" x2="${Wd-mr}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="grade"/><text x="${ml-6}" y="${f1(Y(v)+4)}" text-anchor="end" class="eixo">${fmtNum(v)}</text>`;
+  for(let s=1;s<=nSem;s+=nSem>12?2:1)g+=`<text x="${f1(X(s))}" y="${Hh-10}" text-anchor="middle" class="eixo">${s}</text>`;
+  const CLS=['q1','q2','q3'],linha=(q,cls)=>`<polyline points="${q.semanas.map((v,s)=>`${f1(X(s+1))},${f1(Y(v[i]))}`).join(' ')}" class="${cls}"><title>${esc(sbQuarterLabel(q.quad))}${q.inteiro?`: fechou com ${fmtNum(q.semanas.at(-1)[i])}`:''}</title></polyline>`;
+  outros.forEach((q,k)=>{g+=linha(q,CLS[outros.length-1-k])});
+  if(proj.length>1)g+=`<polyline points="${proj.map(([s,v])=>`${f1(X(s))},${f1(Y(v))}`).join(' ')}" class="proj"><title>Previsto até o fim: ${fmtNum(proj.at(-1)[1])}</title></polyline>`;
+  if(atual){g+=linha(atual,'atual');const u=atual.semanas.length;g+=`<circle cx="${f1(X(u))}" cy="${f1(Y(atual.semanas[u-1][i]))}" r="4.5" class="atual"/>`}
+  const svg=`<svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="${esc(nome)} acumulado por semana de cada quadrimestre">${g}</svg>`;
+  const leg=`<div class="sb-leg">${atual?`<span><i class="atual"></i>${esc(sbQuarterLabel(atual.quad))}</span>`:''}${proj.length>1?'<span><i class="proj"></i>Previsto até o fim</span>':''}${outros.map((q,k)=>`<span><i class="${CLS[outros.length-1-k]}"></i>${esc(sbQuarterLabel(q.quad))}</span>`).join('')}</div>`;
+  const frases=[];
+  if(atual){const sem=atual.semanas.length-(F.semanas[atual.semanas.length-1]?.faltam?1:0);
+    if(sem>0){const v=atual.semanas[sem-1][i];frases.push(`Até a semana ${sem}, este quadrimestre soma ${fmtNum(v)} ${minus}.`);for(const q of outros.slice().reverse()){const o=q.semanas[sem-1]?.[i];if(o==null)continue;const dif=o?100*(v-o)/o:null;frases.push(`No ${esc(sbQuarterLabel(q.quad))}, na mesma semana, eram ${fmtNum(o)}${dif!=null&&Math.abs(dif)>=1?` (${dif>0?`${fmtNum(dif)}% a mais agora`:`${fmtNum(-dif)}% a menos agora`})`:''}${q.inteiro?`, e ele fechou com ${fmtNum(q.semanas.at(-1)[i])}`:''}.`)}}
+    if(proj.length>1)frases.push(`A previsão para o fim é de ${fmtNum(proj.at(-1)[1])}.`)}
+  if(!outros.length)frases.push('Importe o Procedimentos Detalhado dos quadrimestres anteriores para comparar.');
+  return `<section class="card sb-card" aria-label="Quadrimestres comparados">${cab}<div class="sb-an">${sbSerieChips()}<div class="sb-graf">${svg}</div>${leg}<p class="sb-dica">Eixo de baixo: semana do quadrimestre. Primeiras consultas aqui são as lançadas, antes de tirar as repetidas.</p><p class="sb-frase">${frases.join(' ')}</p></div></section>`;
+}
+function sbSubHTML(sub){
+  try{const S=sbAnalysis();return {fech:sbFechHTML,ritmo:sbRitmoHTML,abertos:sbAbertosHTML,sim:sbSimHTML,acerto:sbAcertoHTML,quads:sbQuadsHTML}[sub](S)}
+  catch(e){console.error(e);return `<section class="card sb-card"><div class="sb-an">${sbNotice('danger',`Não foi possível montar esta análise: ${esc(e.message||e)}`)}</div></section>`}
+}
+function openSbHow(sub){
+  const S=sbAnalysis(),F=S.F,A=S.A,k=F?fmtNum(F.k,2):'1,6',fim=fmtDate(S.Q.fim);
+  const T={
+    fech:['Fechamento previsto',[
+      ['O que mostra',`Onde cada indicador está hoje e onde deve fechar em ${fim} se o CS seguir no ritmo que vem tendo, com a chance de fechar na meta. Em cima, o IMAPS da Saúde Bucal hoje e o previsto. Escovação, vínculo, SUS como Escola e Bolsa Família não têm previsão: a escovação depende da agenda das escolas e os outros três são números do CS que você informa. Ficam com o valor de hoje.`],
+      ['Como é calculado',`Separa os dias úteis que faltam até o fim do quadrimestre, sem fins de semana, feriados nacionais e de Florianópolis e os dias sem atendimento marcados em Informar números. Para cada semana que falta, sorteia uma semana já trabalhada, inteira, com primeiras consultas, conclusões, preventivos, restaurações e ART juntos; as semanas mais recentes têm mais chance de sair. Ajusta pelo número de dias úteis, soma ao que já está lançado e calcula os indicadores e o IMAPS com as mesmas regras da página. Repete 2.000 vezes. A previsão é o valor do meio das repetições; a faixa provável vai do 10º ao 90º por cento delas, alargada ${k} vez pelo teste de acerto. A chance de bater a meta é a parte das repetições em que o indicador fechou na meta. Primeiras consultas novas descontam as repetidas (Nota B1) na mesma proporção do quadrimestre.`],
+      ['Por que assim','Sortear semanas inteiras mantém juntas as coisas que andam juntas: semana com dentista de férias é fraca em tudo, e primeira consulta e conclusão no mesmo dia saem juntas. A previsão é das contagens; a porcentagem vem depois, com a mesma conta da página. No teste com a produção real, prever a porcentagem direto errava muito mais (veja Acerto da previsão).'],
+      ['Para que serve','Saber cedo se o quadrimestre vai fechar bem e qual indicador está em risco, a tempo de mudar a agenda.']]],
+    ritmo:['Ritmo semanal',[
+      ['O que mostra','Uma barra por semana do quadrimestre, de segunda a sexta. As semanas que faltam aparecem hachuradas, com a previsão e a faixa provável. O traço tracejado é quanto seria preciso lançar em cada semana que falta para fechar na meta.'],
+      ['Como é calculado','Lançado: soma do Procedimentos Detalhado por semana, com as mesmas regras da página (conclusão conta registro; preventivos e ART somam a quantidade). Previsto: a mesma simulação do Fechamento previsto, semana a semana. Preciso para a meta: o que falta até a meta, dividido pelos dias úteis que faltam. Nas conclusões, conta as primeiras consultas previstas; nos preventivos e no ART, os outros procedimentos previstos no denominador.'],
+      ['Para que serve','Mostra se o problema é o ritmo ou a falta de tempo: barra abaixo do traço, semana após semana, quer dizer que no ritmo atual a meta não vem. Semanas com feriado ficam mais baixas porque têm menos dias.']]],
+    abertos:['Tratamentos abertos',[
+      ['O que mostra','A lista com nome, prontuário e idade de cada pessoa com tratamento aberto, o dentista da primeira consulta, quando foi a última vez que veio e o que foi feito. Os filtros separam pelo tempo desde a primeira consulta e por dentista.'],
+      ['Como é calculado','Junta todos os Procedimentos Detalhado importados. Para cada pessoa e dentista, pega a primeira consulta programática mais recente. Se não há "tratamento concluído" da pessoa depois dessa data, o tratamento está aberto. Primeira consulta com mais de 12 meses sai da lista: nesse caso, uma nova primeira consulta já contaria de novo no M1. A pista vem dos dias em que a pessoa veio depois da primeira consulta: <b>pode ter terminado sem lançar</b> quando veio duas vezes ou mais, a última com restauração, ART, raspagem ou profilaxia, e não voltou há mais de 45 dias; <b>só veio na primeira consulta</b> quando foi uma visita só; <b>sem vir há mais de 90 dias</b> nos outros casos parados; o resto está <b>em andamento</b>. As contas são até o último dia dos relatórios.'],
+      ['Para que serve','É de onde saem as conclusões que faltam para o M2. Primeiro confira os "pode ter terminado sem lançar": pode ser só lançar a conclusão. Depois, chame quem parou de vir. O número "garantem a meta" usa o cenário ruim do Fechamento previsto: muitas primeiras consultas e poucas conclusões.'],
+      ['Nomes e privacidade','Os nomes, prontuários e idades vêm dos relatórios do CELK importados e ficam só neste navegador e no backup. O relatório em PDF não traz nomes.']]],
+    sim:['Simulador "e se"',[
+      ['O que mostra','O IMAPS previsto (Fechamento previsto) e o IMAPS com o que você colocar a mais: um mutirão de conclusões, uma ação de escovação numa escola, mais ART.'],
+      ['Como é calculado','Parte das contagens previstas para o fim do quadrimestre (o valor do meio da previsão) e soma o que você escolher. Cada preventivo a mais entra também no denominador dos preventivos, e cada ART a mais entra também nas restaurações, como mandam as Notas Metodológicas. Cada primeira consulta a mais aumenta o M1 e também o denominador do M2: se não vier com conclusão, o M2 cai. Recalcula os pontos (resultado ÷ meta × peso, zero abaixo do corte, teto na meta) e o IMAPS.'],
+      ['Para que serve','Decidir onde vale colocar a agenda nas últimas semanas. Os botões de cima são exemplos prontos. O de primeiras consultas sem conclusão mostra a troca entre o M1 e o M2.']]],
+    acerto:['Acerto da previsão',[
+      ['O que mostra','O erro médio da previsão feita com 25%, 40%, 55%, 70% e 85% dos dias úteis do quadrimestre já passados, comparada com o que realmente fechou, e quantas vezes o fechamento caiu dentro da faixa provável.'],
+      ['Como é calculado',`Para cada quadrimestre inteiro importado, finge que está num dia do meio dele e esconde o que veio depois. Faz a previsão só com o que havia até aquele dia e compara com o fechamento real. Nas contagens, o erro é em % do real; nas porcentagens (conclusões, preventivos e ART), em pontos. "Se usasse o valor do dia" é o erro de supor que a porcentagem não muda até o fim. Também confere se o fechamento caiu dentro da faixa, alargada por fatores de 1 a 3, e escolhe o menor fator que acerta pelo menos 8 em 10. Com menos de 15 checagens, fica o fator 1,6 do teste de 2026.${A&&A.quads.length?'':' Ainda não há quadrimestre inteiro importado com a produção de cada dia.'}`],
+      ['O que o teste de 2026 mostrou','Com a produção real do CS no 2º e no 3º quadrimestres de 2026, esticar a tendência da porcentagem errou até 33 pontos no começo do quadrimestre. Prever as contagens errou de 1 a 5 pontos. Por isso a previsão usa esta conta. A faixa só da simulação acertou 52% das vezes; alargada 1,6 vez, 77%.']]],
+    quads:['Quadrimestres comparados',[
+      ['O que mostra','Uma linha por quadrimestre, com o total acumulado a cada semana desde o primeiro dia. A linha grossa é o quadrimestre escolhido no topo; o trecho tracejado é a previsão até o fechamento.'],
+      ['Como é calculado','Para cada quadrimestre com produção importada desde o primeiro dia, soma a produção da semana 1, depois da 1 e da 2, e assim por diante, com as regras da página. Compara o quadrimestre escolhido com os anteriores na mesma semana do quadrimestre, não na mesma data, porque cada quadrimestre começa num dia da semana diferente. As primeiras consultas são as lançadas, antes de tirar as repetidas.'],
+      ['Para que serve','Ver se o CS está melhor ou pior que no quadrimestre passado no mesmo ponto, e se o fim de ano costuma cair. Precisa do histórico: com o relatório de 12 meses aparecem três quadrimestres.']]],
+  }[sub];if(!T)return;
+  openModal(`<div class="modal-head"><div><h2 id="modalTitle">${esc(T[0])}</h2><p>Saúde Bucal · como esta análise é feita</p></div></div><div class="modal-body sb-how">${T[1].map(([t,x])=>`<div><b>${esc(t)}</b><p>${x}</p></div>`).join('')}</div><div class="modal-foot"><button type="button" class="btn primary" data-close-modal>Entendi</button></div>`,{wide:true});
+}
+// Dias sem atendimento (pontos facultativos, recesso): dd/mm ou dd/mm/aaaa; sem o ano, vale o do quadrimestre escolhido.
+function sbParseOffDays(text,year){const out=new Set();for(const t of String(text||'').split(/[\s,;]+/).filter(Boolean)){const m=t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/),a=m&&(m[3]?(m[3].length===2?2000+Number(m[3]):Number(m[3])):year),d=m&&new Date(a,Number(m[2])-1,Number(m[1]));if(!m||d.getMonth()!==Number(m[2])-1)return {error:t};out.add(isoDate(d))}return {days:[...out].sort()}}
+function sbRerender(focusId){const el=document.getElementById(focusId||''),pos=el&&document.activeElement===el?el.selectionStart:null;renderView('municipal');if(focusId){const n=document.getElementById(focusId);if(n&&pos!=null){n.focus();try{n.setSelectionRange(pos,pos)}catch{}}}}
+function sbClick(ev){
+  const el=ev.target.closest('[data-sb-sub],[data-sb-serie],[data-sb-faixa],[data-sb-more],[data-sb-simp],[data-sb-how],[data-sb-report]');if(!el)return;
+  if(el.dataset.sbSub){state.preferences.sbSub=el.dataset.sbSub;queueSave();sbRerender();return}
+  if(el.dataset.sbSerie){state.preferences.sbSerie=el.dataset.sbSerie;queueSave();sbRerender();return}
+  if(el.dataset.sbFaixa){sbUI.faixa=el.dataset.sbFaixa;sbUI.lim=60;sbRerender();return}
+  if(el.hasAttribute('data-sb-more')){sbUI.lim+=60;sbRerender();return}
+  if(el.dataset.sbSimp){const v=el.dataset.sbSimp;sbUI.sim={tc:0,pc:0,prev:0,art:0,esc:0};if(v!=='zero'){const [k,n]=v.split(':');sbUI.sim[k]=Number(n)}sbRerender();return}
+  if(el.dataset.sbHow)return openSbHow(el.dataset.sbHow);
+  if(el.hasAttribute('data-sb-report'))return rpOpen('sb');
+}
+function sbInput(ev){
+  const t=ev.target;
+  if(t.dataset?.sbSim){const k=t.dataset.sbSim;sbUI.sim[k]=Number(t.value)||0;const o=document.getElementById('sbSimV_'+k);if(o)o.textContent='+'+sbUI.sim[k];const r=document.getElementById('sbSimRes');if(r)r.innerHTML=sbSimResHTML(sbAnalysis());return}
+}
+const sbSearch=debounce(()=>{const el=document.getElementById('sbBusca');if(!el)return;sbUI.busca=el.value;sbUI.lim=60;sbRerender('sbBusca')},250);
+function sbChange(ev){if(ev.target.matches?.('[data-sb-dent]')){sbUI.dent=ev.target.value;sbUI.lim=60;sbRerender()}}
 function municipalHTML(){
+  const sub=SB_SUBS.some(x=>x[0]===state.preferences.sbSub)?state.preferences.sbSub:'ind';let nAb=0;try{nAb=sbOpenList().length}catch(e){console.error(e)}
   const mk=state.preferences.month,months=quarterMonths(state.preferences.year,state.preferences.quarter),cur=ovCurrentMonthKey(),goals=metaGoalsHit(mk,'quarter'),ended=isQuarterOver(months),Q=imapsQuarter();
   const rows=OVERVIEW_IDS.map(id=>{
     const s=metaCardState(id,mk,'quarter'),e=s.entry,u=OV_SHORT_UNIT[id],vals=months.map(m=>municipalComponents(id,m).result);
@@ -1833,7 +2206,7 @@ function municipalHTML(){
     <div class="ov-sum"><div class="ov-sec-t">${esc(mxQuarterLabel())}</div><div class="ov-big">${fmtNum(goals.hit)}<small> de 5 metas ${ended?'cumpridas':'garantidas até agora'}</small></div><div class="ov-dots">${dots}</div></div>
     <div class="ov-sum"><div class="ov-sec-t">Situação</div><div><span class="ov-chip">${esc(ovTimeChip(mk,'quarter'))}</span></div><div class="ov-line">${ended?'Resultado final do quadrimestre.':'Os meses que ainda não chegaram também entram na conta.'} Clique em um indicador para ver a conta, o mês a mês e o que falta. Prévia calculada do CELK, com a mesma conta do painel Monitora APS; não homologada.</div></div>
   </section>
-  ${imapsCardHTML(Q)}
+  ${sbNavHTML(sub,nAb)}${sub!=='ind'?sbSubHTML(sub):`${imapsCardHTML(Q)}
   <section class="card mx-panel"><div class="ov-panel-h"><h2>Apuração do quadrimestre</h2><div class="ov-legend"><span><i style="background:var(--mz-otimo)"></i>Meta batida</span><span><i style="background:var(--mz-suficiente)"></i>Entre corte e meta</span><span><i style="background:var(--mz-regular)"></i>Abaixo do corte</span><span><i class="mx-hatch"></i>Mês a chegar</span><span>Nos meses, M1 e M3 usam ¼ da meta e do corte</span></div></div>
     <div class="mx-matrix"><div class="mx-row head"><span>Indicador</span>${mxMonthsHead(months,mk)}<span>Quadrimestre</span><span>Situação</span><span></span></div>${rows}</div></section>
   <div class="ov-two mx-two">
@@ -1851,7 +2224,7 @@ function municipalHTML(){
       <li><b>IMAPS</b>: soma dos pontos ÷ soma dos pesos considerados × 100; o mínimo para o incentivo é ${IMAPS_MIN}. M1, M3 e vínculo ficam fora até ter o número (M1 e M3 sem nenhum registro contam 0); SUS como Escola e Bolsa Família sem valor contam 0.</li>
       <li><b>Regra</b>: ${esc(RULESETS.municipal.fonte_normativa)}.</li>
     </ul></details>
-  </div>`;
+  </div>`}`;
 }
 function federalHTML(){
   const mk=state.preferences.month,cur=ovCurrentMonthKey(),data=FED_IDS.map(id=>({id,fq:fedQuarter(id,mk)})),months=data[0].fq.months,count={};
@@ -3264,6 +3637,20 @@ async function runSelfTests(){const started=performance.now(),results=[];const e
     await add('362. "Orientação em higiene bucal" do CELK fica guardada à parte na importação e sai do numerador e do denominador do M4 (como no painel Monitora APS); "Orientação de higiene bucal" continua contando',()=>{const snap={dataByMonth:{},procedureCounts:[],validations:[]};buildProcedureSnapshotFromRows(snap,[{patient:'Zé',date:'10/05/2098',professional:'Caio',procedure:'ORIENTAÇÃO EM HIGIENE BUCAL',quantity:3},{patient:'Zé',date:'11/05/2098',professional:'Caio',procedure:'ORIENTAÇÃO DE HIGIENE BUCAL',quantity:2},{patient:'Zé',date:'12/05/2098',professional:'Caio',procedure:'APLICAÇÃO TÓPICA DE FLÚOR',quantity:1}]);const d=snap.dataByMonth['2098-05'],bs=state.snapshots.length,u=state.preferences.unit;try{state.snapshots.push({id:'t362_selftest',profile:'celk_procedimentos_detalhado',unit:u,fileName:'m362.csv',createdAt:nowISO(),dataByMonth:snap.dataByMonth});const b=imapsProduction(u).byMonth['2098-05'],c=municipalComponents('M4','2098-05');return d.orientacaoEm===3&&b.em===3&&b.prev===d.preventive-3&&b.prev===3&&b.indiv===d.b5Denominator-3&&c.reconstructedNumerator===b.prev&&c.reconstructedDenominator===b.indiv}finally{state.snapshots.length=bs}});
     await add('363. Vínculo, SUS como Escola e Bolsa Família: aceita 81,03, 0,8103 ou 81,03%, nota de 0 a 3, e o backup guarda o que foi informado por quadrimestre',()=>eq(imapsPct('0,8103'),81.03)&&imapsPct('81,03%')===81.03&&imapsPct('abc')===null&&imapsSus('2')===2&&imapsSus('4')===null&&migrateState({imaps:{extras:{'2026-Q3':{vinculo:'80',sus:'1',bolsa:'50'}}}}).imaps.extras['2026-Q3'].vinculo==='80'&&typeof migrateState({}).imaps.extras==='object');
     await add('364. Página Municipal mostra o card do IMAPS com os 8 indicadores, a nota de 100, o mínimo de 65 e o botão para informar vínculo, SUS como Escola e Bolsa Família; "Como é calculado" não fala mais em média dos meses',()=>{const h=municipalHTML(),c=imapsCardHTML();return h.includes('IMAPS da Saúde Bucal')&&['M1','M2','M3','M4','M5','M6','M7','M8'].every(id=>c.includes(`<b>${id}</b>`))&&h.includes('data-imaps-extras')&&h.includes('mínimo para o incentivo é 65')&&!h.includes('média dos 4 meses')});
+    await add('365. Previsão do quadrimestre: feriados nacionais e de Florianópolis (Carnaval, Sexta-feira Santa e Corpus Christi pela Páscoa, 23/03, 20/11), dias úteis sem feriado nem dia sem atendimento e semanas de segunda a sexta',()=>{const F=sbHolidays(2026),ok1=['2026-02-16','2026-02-17','2026-04-03','2026-06-04','2026-03-23','2026-11-20','2026-12-25'].every(d=>F.has(d))&&!F.has('2026-02-18');const W=sbWorkdays('2026-02-16','2026-02-22'),W2=sbWorkdays('2026-02-16','2026-02-22',['2026-02-19']),S=sbWeeks('2026-09-01','2026-09-13');return ok1&&W.join()==='2026-02-18,2026-02-19,2026-02-20'&&W2.join()==='2026-02-18,2026-02-20'&&S.length===2&&S[0].seg==='2026-08-31'&&S[0].dias.length===4&&S[0].ate==='2026-09-06'&&S[1].seg==='2026-09-07'&&S[1].dias.join()==='2026-09-08,2026-09-09,2026-09-10,2026-09-11'});
+    await add('366. Importação guarda a produção de cada dia do arquivo (dia sem registro conta 0) e a soma dos dias bate com o total do mês, já sem a "Orientação em higiene bucal"',()=>{const snap={dataByMonth:{},procedureCounts:[],validations:[]};buildProcedureSnapshotFromRows(snap,[{patient:'Ana',date:'05/03/2098',professional:'Caio',procedure:'PRIMEIRA CONSULTA ODONTOLÓGICA PROGRAMÁTICA',quantity:1},{patient:'Ana',date:'05/03/2098',professional:'Caio',procedure:'APLICAÇÃO TÓPICA DE FLÚOR',quantity:2},{patient:'Ana',date:'07/03/2098',professional:'Caio',procedure:'ORIENTAÇÃO EM HIGIENE BUCAL',quantity:3},{patient:'Ana',date:'09/03/2098',professional:'Caio',procedure:'RESTAURAÇÃO DE DENTE PERMANENTE ANTERIOR COM RESINA COMPOSTA',quantity:1},{patient:'Ana',date:'09/03/2098',professional:'Caio',procedure:'TRATAMENTO CONCLUÍDO',quantity:1},{patient:'Bia',date:'02/04/2098',professional:'Caio',procedure:'TRATAMENTO RESTAURADOR ATRAUMÁTICO',quantity:1}]);
+      const m=snap.dataByMonth['2098-03'],a=snap.dataByMonth['2098-04'],sum=(o,i)=>Object.values(o.daily||{}).reduce((t,v)=>t+v[i],0);
+      return Object.keys(m.daily).length===27&&!m.daily['2098-03-04']&&m.daily['2098-03-06'].every(v=>v===0)&&Object.keys(a.daily).join()==='2098-04-01,2098-04-02'&&sum(m,0)===1&&sum(m,1)===1&&m.orientacaoEm===3&&eq(sum(m,2),m.preventive-m.orientacaoEm)&&eq(sum(m,3),m.b5Denominator-m.orientacaoEm)&&eq(sum(m,5),m.restorative)&&a.art===1&&eq(sum(a,4),a.art)});
+    await add('367. Previsão do fechamento: com o mesmo ritmo em todas as semanas, o previsto é o lançado mais o ritmo vezes os dias úteis que faltam (faixa sem largura); com o quadrimestre fechado, o previsto é o próprio valor; quadrimestres comparados acumulam semana a semana',()=>{const D={},dias=sbWorkdays('2099-01-01','2099-02-28');for(const s of dias)D[s]=[1,1,2,4,0,1];const Q=imapsQuarter(2099,1,state.preferences.unit),F=sbForecast(Q,D,{ref:'2099-02-28',runs:200}),resta=sbWorkdays('2099-03-01','2099-04-30').length,F2=sbForecast(Q,D,{ref:'2099-04-30'}),QQ=sbQuads(D),bt=sbBacktest(D);
+      return F.diasResta===resta&&F.blocos>=4&&eq(F.med[1]-F.atual[1],resta,1e-6)&&eq(F.med[3]-F.atual[3],4*resta,1e-6)&&eq(F.faixas[1][0],F.faixas[1][1],1e-6)&&F2.diasResta===0&&F2.runs===0&&F2.med.every((v,i)=>eq(v,F2.atual[i]))&&eq(F2.imaps.med,Q.nota)&&QQ.length===1&&QQ[0].quad==='2099-Q1'&&!QQ[0].inteiro&&QQ[0].desdeInicio&&QQ[0].semanas.at(-1)[1]===dias.length&&bt.quads.length===0&&bt.k===1.6&&bt.padrao});
+    await add('368. Tratamentos abertos: primeira consulta dos últimos 12 meses sem "tratamento concluído" da pessoa depois dela; conclusão depois da data de referência ainda não conta; primeira consulta com mais de 12 meses fica fora',()=>{const H={pc:[['A','X','2099-01-10'],['B','X','2099-01-10'],['C','X','2097-12-01'],['D','X','2099-03-01'],['E','X','2099-01-10']],tc:[['A','X','2099-02-01'],['D','X','2099-02-01'],['E','X','2099-05-01']]},L=sbOpen(H,'2099-04-01'),b=L.find(x=>x.pac==='B');return L.map(x=>x.pac).sort().join()==='B,D,E'&&b.pc==='2099-01-10'&&b.dias===81&&sbDaysBetween('2099-01-10','2099-04-01')===81});
+    await add('369. Dias sem atendimento da previsão: aceita dd/mm e dd/mm/aaaa, recusa data que não existe, e o backup guarda só datas válidas',()=>{const a=sbParseOffDays('24/12, 31/12/2026 2/1/27',2026),b=sbParseOffDays('31/02',2026),m=migrateState({imaps:{semAtend:['2026-12-24','x',5]}}),z=migrateState({});return a.days.join()==='2026-12-24,2026-12-31,2027-01-02'&&b.error==='31/02'&&m.imaps.semAtend.join()==='2026-12-24'&&Array.isArray(z.imaps.semAtend)&&!z.imaps.semAtend.length&&z.preferences.sbSub==='ind'});
+    await add('370. Página Municipal tem as subabas da Saúde Bucal (Indicadores, Fechamento previsto, Ritmo semanal, Tratamentos abertos, Simulador, Acerto da previsão, Quadrimestres) e o botão do relatório em PDF; cada subaba monta sem erro',()=>{const prev=state.preferences.sbSub;try{const h=municipalHTML(),subs=['ind','fech','ritmo','abertos','sim','acerto','quads'];const ok=subs.every(s=>h.includes(`data-sb-sub="${s}"`))&&h.includes('data-sb-report')&&h.includes('data-imaps-extras');return ok&&subs.slice(1).every(s=>{state.preferences.sbSub=s;const x=sbSubHTML(s),y=municipalHTML();return x.includes('sb-card')&&!x.includes('Não foi possível montar')&&y.includes(`aria-selected="true" class="pq-chip on" data-sb-sub="${s}"`)})}finally{state.preferences.sbSub=prev}});
+    await add('371. Relatório em PDF da Saúde Bucal: resumo, os 8 indicadores, ritmo, tratamentos abertos por dentista, quadrimestres e confiança, sem nome de paciente (a lista com nomes fica só no app)',()=>{const bs=state.snapshots.length,p=state.preferences,py=p.year,pq=p.quarter,u=p.unit,pm=rpMode;try{const snap={dataByMonth:{},procedureCounts:[],validations:[]},R=(id,nome,dt,proc)=>({patientId:id,patient:nome,date:dt,professional:'DRA AUTOTESTE',procedure:proc,quantity:1});
+      buildProcedureSnapshotFromRows(snap,[R('9901','ZE AUTOTESTE','05/01/2099','PRIMEIRA CONSULTA ODONTOLÓGICA PROGRAMÁTICA'),R('9902','LIA AUTOTESTE','06/01/2099','PRIMEIRA CONSULTA ODONTOLÓGICA PROGRAMÁTICA'),R('9902','LIA AUTOTESTE','20/01/2099','TRATAMENTO CONCLUÍDO'),R('9903','RUI AUTOTESTE','30/01/2099','APLICAÇÃO TÓPICA DE FLÚOR')]);
+      state.snapshots.push({id:'t371_selftest',profile:'celk_procedimentos_detalhado',unit:u,fileName:'t371.csv',createdAt:nowISO(),dataByMonth:snap.dataByMonth,patientNames:snap.patientNames});p.year=2099;p.quarter=1;rpMode='sb';
+      const S=sbAnalysis(),L=sbOpenList(S),ab=sbAbertosHTML(S),html=rpBlocks().map(b=>b.html).join(''),meta=rpMeta();
+      return L.length===1&&L[0].pac&&ab.includes('ZE AUTOTESTE')&&meta.title.includes('Saúde Bucal')&&['Fechamento do quadrimestre','1 · Resumo','2 · Os 8 indicadores','3 · Ritmo semanal','4 · Tratamentos abertos','5 · Quadrimestres comparados','6 · Quanto confiar na previsão'].every(t=>html.includes(t))&&!/AUTOTESTE/.test(html.replace(/DRA AUTOTESTE/g,''))&&!html.includes('9901')&&rpFileName().startsWith('Relatorio-SaudeBucal-2099-Q1')}finally{state.snapshots.length=bs;p.year=py;p.quarter=pq;rpMode=pm}});
     const passed=results.filter(x=>x.pass).length;state.selfTests={at:nowISO(),durationMs:Math.round(performance.now()-started),total:results.length,passed,failed:results.length-passed,results};audit('selftests_run',{passed,total:results.length});refreshAll();return state.selfTests;
 }
 
@@ -3778,7 +4165,9 @@ function openGroupActivity(ref){
 // O relatório é montado em blocos; a prévia mede cada bloco e distribui nas folhas A4 (210 × 297 mm), com cabeçalho,
 // rodapé e "Página X de Y". O PDF sai pela impressão do próprio navegador: nada é enviado para fora do computador.
 // Não leva nome de paciente nem de participante, só contagens. O nome dos dentistas pode virar Dentista A, B, C…
-const rpOpt={ind:true,grp:true,sx:false,anon:false};
+const rpOpt={ind:true,grp:true,sx:false,anon:false,sbR:true,sbA:true,sbQ:true,sbC:true};
+// v2.70: a mesma prévia A4 serve ao relatório da página Análise ("analise") e ao da Saúde Bucal na página Municipal ("sb").
+let rpMode='analise';
 const RP_MM=96/25.4,RP_BODY_MM=254,RP_RUN_MM=10,RP_GAP_MM=4.5;
 const RP_GROUP_COLORS={brush:'#0f9d8a',other:'#2f80ed'};
 function rpPrevPeriod(per){const p=state.preferences,y=Number(p.year),q=Number(p.quarter);
@@ -3918,8 +4307,185 @@ function rpStatsBlocks(){const R=rpStatsResult();if(!R)return [];const an=rpAnon
   if(R.how?.length)out.push({html:`<section class="rp-card rp-sx rp-how"><h3>Como ler o resultado</h3><ul>${R.how.map(h=>`<li>${h}</li>`).join('')}</ul><p class="rp-note">Resultados mostram associação, não causa.</p></section>`});
   return out;
 }
-function rpMeta(){const p=state.preferences,per=procPeriod();return {per:per.label,unit:p.unit||'Todas as unidades',at:fmtDateTime(new Date()),mode:per.mode}}
-function rpBlocks(){const per=procPeriod(),f=procFilters(),m=rpMeta(),blocks=[];rpSetNamer(rpDentistOrder(per));
+/* ---------- Saúde Bucal · relatório em PDF (v2.70, porte do relSB do chamada-monte-serrat) ----------
+   Usa a prévia A4 do relatório da página Análise (rpOpen('sb')). Só números: sem nome nem dado de paciente. */
+const SBR_INK='#4a35b8',SBR_MUT='#5c6080',SBR_ZONE={meta:'#23875a',meio:'#d98a14',corte:'#c0392b'};
+const sbrF=v=>(+v).toFixed(1),SBR_HALO='paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
+const sbrLos=(x,y,r,c)=>`<polygon points="${sbrF(x)},${sbrF(y-r)} ${sbrF(x+r)},${sbrF(y)} ${sbrF(x)},${sbrF(y+r)} ${sbrF(x-r)},${sbrF(y)}" fill="${c}" stroke="#fff" stroke-width="0.8"/>`;
+const sbrAm=(svg,t)=>`<span><svg width="18" height="11" viewBox="0 0 18 11" aria-hidden="true">${svg}</svg>${t}</span>`;
+// Faixa em barra que se lê em preto e branco: cheia na meta, metade entre corte e meta, só o contorno abaixo do corte.
+function sbrBar(x,y,w,h,fx){
+  if(w<=.2)return '';
+  if(fx==='meta')return `<rect x="${sbrF(x)}" y="${sbrF(y)}" width="${sbrF(w)}" height="${sbrF(h)}" rx="1.5" fill="${SBR_ZONE.meta}"/>`;
+  if(fx==='meio')return `<rect x="${sbrF(x+.6)}" y="${sbrF(y+.6)}" width="${sbrF(Math.max(0,w-1.2))}" height="${sbrF(h-1.2)}" rx="1.5" fill="#fff" stroke="${SBR_ZONE.meio}" stroke-width="1.2"/><rect x="${sbrF(x)}" y="${sbrF(y)}" width="${sbrF(w)}" height="${sbrF(h/2)}" rx="1" fill="${SBR_ZONE.meio}"/>`;
+  return `<rect x="${sbrF(x+.75)}" y="${sbrF(y+.75)}" width="${sbrF(Math.max(0,w-1.5))}" height="${sbrF(h-1.5)}" rx="1.5" fill="#fff" stroke="${SBR_ZONE.corte}" stroke-width="1.5"/>`;
+}
+const sbrLegFx=()=>`${sbrAm(sbrBar(1,2,16,7,'meta'),'Na meta')}${sbrAm(sbrBar(1,2,16,7,'meio'),'Entre corte e meta')}${sbrAm(sbrBar(1,2,16,7,'corte'),'Abaixo do corte')}`;
+const sbrFxChip=f=>`<svg class="rp-sbfx" width="12" height="9" viewBox="0 0 18 11" aria-hidden="true">${sbrBar(1,1,16,9,f)}</svg>`;
+// IMAPS da Saúde Bucal de 0 a 100: hoje, previsto com a faixa provável e a linha do mínimo.
+function sbrGauge(I,comPrev,fimC){
+  if(I.hoje==null)return '';
+  const Wd=700,ml=4,mr=4,X=v=>ml+(Wd-ml-mr)*Math.max(0,Math.min(100,v))/100,temP=comPrev&&I.med!=null;
+  const yp=24,yb=temP?34:18,hb=17,Hh=yb+hb+15,ok=I.hoje>=IMAPS_MIN,xh=X(I.hoje),x65=X(IMAPS_MIN);
+  let g=`<rect x="${ml}" y="${yb}" width="${Wd-ml-mr}" height="${hb}" rx="2" fill="#f1f3f7" stroke="#c9cedb" stroke-width="0.8"/>`+sbrBar(ml,yb,xh-ml,hb,ok?'meta':'corte');
+  for(let v=0;v<=100;v+=10)g+=`<line x1="${sbrF(X(v))}" x2="${sbrF(X(v))}" y1="${yb+hb}" y2="${yb+hb+3}" stroke="#8a90a0" stroke-width="0.8"/>${v%20?'':`<text x="${sbrF(X(v))}" y="${yb+hb+12}" font-size="8.5" fill="${SBR_MUT}" text-anchor="${!v?'start':v===100?'end':'middle'}">${v}</text>`}`;
+  const dentro=xh-ml>70,xt=dentro?(x65<=xh&&xh-x65<14?x65-6:xh-6):xh+6;
+  g+=`<text x="${sbrF(xt)}" y="${yb+12}" font-size="10.5" font-weight="700" text-anchor="${dentro?'end':'start'}" fill="${dentro&&ok?'#fff':'#111'}">hoje ${fmtNum(I.hoje,1)}</text>`;
+  g+=`<line x1="${sbrF(x65)}" x2="${sbrF(x65)}" y1="3" y2="${yb+hb+4}" stroke="#fff" stroke-width="3.4"/><line x1="${sbrF(x65)}" x2="${sbrF(x65)}" y1="3" y2="${yb+hb+4}" stroke="#111" stroke-width="1.6" stroke-dasharray="4 3"/><text x="${sbrF(x65-5)}" y="11" font-size="9" font-weight="700" text-anchor="end" fill="#111" ${SBR_HALO}>mínimo ${IMAPS_MIN}</text>`;
+  if(temP){const a=X(I.lo??I.med),b=X(I.hi??I.med),m=X(I.med),txt=`previsto para ${fimC}: ${fmtNum(I.med,1)}`,aDireita=b+10+txt.length*5.2<Wd;
+    g+=`<line x1="${sbrF(a)}" x2="${sbrF(b)}" y1="${yp}" y2="${yp}" stroke="${SBR_INK}" stroke-width="1.6"/>${b-a>3?[a,b].map(v=>`<line x1="${sbrF(v)}" x2="${sbrF(v)}" y1="${yp-4}" y2="${yp+4}" stroke="${SBR_INK}" stroke-width="1.6"/>`).join(''):''}${sbrLos(m,yp,5.5,SBR_INK)}`;
+    g+=`<text x="${sbrF(aDireita?Math.max(b,m+5)+8:Math.min(a,m-5)-8)}" y="${yp+3.5}" font-size="9.5" font-weight="700" text-anchor="${aDireita?'start':'end'}" fill="${SBR_INK}" ${SBR_HALO}>${txt}</text>`}
+  return `<div class="rp-sbgraf"><svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="${esc(`IMAPS da Saúde Bucal hoje ${fmtNum(I.hoje,1)}${temP?`, previsto ${fmtNum(I.med,1)}`:''}; mínimo ${IMAPS_MIN}`)}">${g}</svg></div>`;
+}
+// Uma régua por indicador, na proporção da meta de cada um: a linha da meta fica no mesmo lugar para os oito.
+function sbrRulers(F,fimC){
+  const L=F.ind,razoes=L.filter(x=>!sbOff(x.m)&&x.hoje!=null).flatMap(x=>[x.hoje,x.fixo?null:x.hi].filter(v=>v!=null).map(v=>v/x.m.rule.meta));
+  const top=Math.ceil(Math.min(2,Math.max(1.25,...razoes.map(v=>v*1.04)))*4)/4,Wd=700,ml=214,xr=548,rowH=31,mt=16,Hh=mt+L.length*rowH,X=v=>ml+(xr-ml)*Math.max(0,Math.min(top,v))/top;
+  const faixaTx=(lo,hi)=>lo!=null&&hi!=null&&hi-lo>=.05?`provável de ${fmtPct(lo,1)} a ${fmtPct(hi,1)}`:'sem variação prevista';
+  let g='';
+  for(let k=.25;k<=top+1e-9;k+=.25)if(Math.abs(k-1)>1e-9)g+=`<line x1="${sbrF(X(k))}" x2="${sbrF(X(k))}" y1="${mt-2}" y2="${Hh}" stroke="#e8eaf0" stroke-width="0.8"/>`;
+  g+=`<text x="${ml}" y="10" font-size="8.5" fill="${SBR_MUT}">0</text><text x="${sbrF(X(1))}" y="10" font-size="9" font-weight="700" text-anchor="middle" fill="${SBR_INK}">meta</text>${top>=1.5?`<text x="${sbrF(X(top))}" y="10" font-size="8.5" text-anchor="end" fill="${SBR_MUT}">${fmtNum(top,2).replace(/,?0+$/,'')}× a meta</text>`:''}`;
+  L.forEach((x,j)=>{
+    const m=x.m,r=m.rule,y0=mt+j*rowH,yb=y0+5,hb=11,yw=y0+23;
+    if(j)g+=`<line x1="0" x2="${Wd}" y1="${y0-1}" y2="${y0-1}" stroke="#eef0f4" stroke-width="0.8"/>`;
+    g+=`<text x="0" y="${y0+13}" font-size="9.5" fill="#111"><tspan font-weight="700">${m.id}</tspan>  ${esc(SB_SHORT[m.id])}</text><text x="0" y="${y0+24}" font-size="8" fill="${SBR_MUT}">meta ${fmtPct(r.meta,0)} · corte ${fmtPct(r.cutoff,0)}</text><rect x="${ml}" y="${yb}" width="${xr-ml}" height="${hb}" fill="#f4f5f8"/>`;
+    if(sbOff(m)||x.hoje==null){g+=`<text x="${ml+6}" y="${yb+8.5}" font-size="8.5" font-style="italic" fill="${SBR_MUT}">${esc(sbMissText(m))}</text>`;return}
+    const q=x.hoje/r.meta;g+=sbrBar(ml,yb,X(q)-ml,hb,imapsFaixa(x.hoje,r));
+    if(q>top)g+=`<polygon points="${xr+1},${yb-1} ${xr+7},${sbrF(yb+hb/2)} ${xr+1},${yb+hb+1}" fill="#111"/>`;
+    const xc=X(r.cutoff/r.meta);g+=`<line x1="${sbrF(xc)}" x2="${sbrF(xc)}" y1="${yb-3}" y2="${yb+hb+3}" stroke="#fff" stroke-width="3"/><line x1="${sbrF(xc)}" x2="${sbrF(xc)}" y1="${yb-3}" y2="${yb+hb+3}" stroke="${SBR_MUT}" stroke-width="1.3" stroke-dasharray="2.2 1.6"/>`;
+    if(!x.fixo&&x.med!=null){const a=X(x.lo/r.meta),b=X(x.hi/r.meta),c=X(x.med/r.meta);g+=`<line x1="${sbrF(a)}" x2="${sbrF(b)}" y1="${yw}" y2="${yw}" stroke="${SBR_INK}" stroke-width="1.3"/>${b-a>3?[a,b].map(v=>`<line x1="${sbrF(v)}" x2="${sbrF(v)}" y1="${yw-3}" y2="${yw+3}" stroke="${SBR_INK}" stroke-width="1.3"/>`).join(''):''}${sbrLos(c,yw,4.2,SBR_INK)}`}
+    const val=x.fixo?fmtPct(x.hoje,1):`${fmtPct(x.hoje,1)} → ${fmtPct(x.med,1)}`,sub=x.fixo?(m.id==='M3'?'a escovação não entra na previsão':'número do CS, não muda'):faixaTx(x.lo,x.hi);
+    g+=`<text x="${xr+14}" y="${y0+13}" font-size="10" font-weight="700" fill="#111">${val}</text><text x="${xr+14}" y="${y0+24}" font-size="8" fill="${SBR_MUT}">${sub}</text>`;
+  });
+  g+=`<line x1="${sbrF(X(1))}" x2="${sbrF(X(1))}" y1="${mt-3}" y2="${Hh}" stroke="#fff" stroke-width="3.6"/><line x1="${sbrF(X(1))}" x2="${sbrF(X(1))}" y1="${mt-3}" y2="${Hh}" stroke="${SBR_INK}" stroke-width="1.6"/>`;
+  const leg=`<div class="rp-sbleg">${sbrLegFx()}${sbrAm(`<line x1="2" x2="16" y1="5.5" y2="5.5" stroke="${SBR_INK}" stroke-width="1.3"/><line x1="2" x2="2" y1="3" y2="8" stroke="${SBR_INK}" stroke-width="1.3"/><line x1="16" x2="16" y1="3" y2="8" stroke="${SBR_INK}" stroke-width="1.3"/>${sbrLos(9,5.5,3.8,SBR_INK)}`,`Previsto para ${fimC}, com a faixa provável`)}${sbrAm(`<line x1="9" x2="9" y1="0" y2="11" stroke="${SBR_MUT}" stroke-width="1.3" stroke-dasharray="2.2 1.6"/>`,'Corte')}${sbrAm(`<line x1="9" x2="9" y1="0" y2="11" stroke="${SBR_INK}" stroke-width="1.6"/>`,'Meta')}</div>`;
+  return `<div class="rp-sbgraf"><svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="Os 8 indicadores, hoje e previsto, na proporção da meta">${g}</svg></div>${leg}`;
+}
+// Semana a semana, uma série por quadrinho: lançado, previsto e quanto precisaria por semana para a meta.
+function sbrWeeks(S){
+  const {Q,F}=S,W=F.semanas,n=W.length;if(!n)return '';
+  const Wd=340,Hh=122,ml=24,mr=3,mt=9,mb=14,bw=(Wd-ml-mr)/n,pad=Math.max(.8,bw*.15),cada=n>10?2:1;
+  const painel=([,i,nome])=>{
+    const need=sbNeed(Q,F,i),porDia=need!=null&&need>0&&F.diasResta?need/F.diasResta:null;
+    const alt=w=>w.lancado[i]+(w.prev?w.prev[i][1]:0),tL=W.reduce((t,w)=>t+w.lancado[i],0),tP=W.reduce((t,w)=>t+(w.prev?w.prev[i][1]:0),0);
+    const topo=Math.max(1,...W.map(alt),...W.map(w=>porDia&&w.faltam?w.lancado[i]+porDia*w.faltam:0))*1.16,passo=sbStep(topo/3),teto=Math.ceil(topo/passo)*passo,Y=v=>mt+(Hh-mt-mb)*(1-v/teto);
+    let g='';
+    for(let v=0;v<=teto+1e-9;v+=passo)g+=`<line x1="${ml}" x2="${Wd-mr}" y1="${sbrF(Y(v))}" y2="${sbrF(Y(v))}" stroke="${v?'#eceef3':'#8a90a0'}" stroke-width="0.8"/><text x="${ml-4}" y="${sbrF(Y(v)+2.6)}" font-size="7.5" text-anchor="end" fill="${SBR_MUT}">${fmtNum(v)}</text>`;
+    W.forEach((w,j)=>{
+      const x=ml+j*bw+pad,lw=bw-2*pad,l=w.lancado[i],me=w.prev?w.prev[i][1]:0,tot=l+me;
+      if(l>0)g+=`<rect x="${sbrF(x)}" y="${sbrF(Y(l))}" width="${sbrF(lw)}" height="${sbrF(Y(0)-Y(l))}" fill="${SBR_INK}"/>`;
+      if(me>.05)g+=`<rect x="${sbrF(x+.4)}" y="${sbrF(Y(tot))}" width="${sbrF(lw-.8)}" height="${sbrF(Y(l)-Y(tot))}" fill="#fff" stroke="${SBR_INK}" stroke-width="0.8" stroke-dasharray="2 1.3"/>`;
+      if(porDia&&w.faltam){const yy=sbrF(Y(l+porDia*w.faltam));g+=`<line x1="${sbrF(x-pad*.8)}" x2="${sbrF(x+lw+pad*.8)}" y1="${yy}" y2="${yy}" stroke="#c0392b" stroke-width="1.8"/>`}
+      if(bw>=10&&tot>0)g+=`<text x="${sbrF(x+lw/2)}" y="${sbrF(Y(tot)-2.4)}" font-size="6.6" text-anchor="middle" fill="${l?'#111':SBR_MUT}">${fmtNum(Math.round(tot))}</text>`;
+      if(j%cada===0)g+=`<text x="${sbrF(ml+j*bw+bw/2)}" y="${Hh-3}" font-size="7" text-anchor="middle" fill="${SBR_MUT}">${sbDM(w.seg)}</text>`;
+    });
+    const resumo=[`${fmtNum(Math.round(tL))} no CELK`,tP>=.5?`+${fmtNum(Math.round(tP))} na previsão`:'',porDia?`precisa ${sbFx(porDia*5)} por semana`:''].filter(Boolean).join(' · ');
+    return `<div><div class="rp-sbpt"><b>${nome}</b><span>${resumo}</span></div><svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="${esc(nome)} por semana">${g}</svg></div>`;
+  };
+  const leg=`<div class="rp-sbleg">${sbrAm(`<rect x="2" y="1" width="14" height="9" fill="${SBR_INK}"/>`,'Lançado no CELK')}${F.diasResta?sbrAm(`<rect x="2.4" y="1.4" width="13.2" height="8.2" fill="#fff" stroke="${SBR_INK}" stroke-width="0.8" stroke-dasharray="2 1.3"/>`,'Previsto para os dias que faltam')+sbrAm('<line x1="1" x2="17" y1="5.5" y2="5.5" stroke="#c0392b" stroke-width="2"/>','Preciso na semana para fechar na meta'):''}<span>Semanas com feriado têm menos dias úteis.</span></div>`;
+  return `<div class="rp-sbpain">${SB_SERIES.map(painel).join('')}</div>${leg}`;
+}
+// Acumulado de cada quadrimestre, semana a semana: o escolhido por cima, com a previsão até o fim.
+function sbrQuads(F,atual,outros){
+  const nSem=Math.max(F.semanas.length,...[atual,...outros].filter(Boolean).map(q=>q.semanas.length)),Wd=340,Hh=122,ml=28,mr=34,mt=8,mb=14;
+  const EST=[[SBR_INK,2.4,''],['#646c80',1.1,''],['#646c80',1.1,'3 2'],['#646c80',1.1,'1.2 2']],curto=q=>`${q.slice(-1)}º/${q.slice(2,4)}`;
+  const traco=(k,x1,x2,y)=>`<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="${EST[k][0]}" stroke-width="${EST[k][1]+.3}"${EST[k][2]?` stroke-dasharray="${EST[k][2]}"`:''}/>`;
+  const painel=([,i,nome])=>{
+    const proj=sbProjection(F,atual,i),qs=[atual,...outros].filter(Boolean),topo=Math.max(1,...qs.map(q=>q.semanas.at(-1)[i]),...proj.map(p=>p[1]))*1.06,passo=sbStep(topo/3),teto=Math.ceil(topo/passo)*passo;
+    const X=s=>ml+(Wd-ml-mr)*(s-1)/Math.max(1,nSem-1),Y=v=>mt+(Hh-mt-mb)*(1-v/teto);
+    let g='';
+    for(let v=0;v<=teto+1e-9;v+=passo)g+=`<line x1="${ml}" x2="${Wd-mr}" y1="${sbrF(Y(v))}" y2="${sbrF(Y(v))}" stroke="${v?'#eceef3':'#8a90a0'}" stroke-width="0.8"/><text x="${ml-4}" y="${sbrF(Y(v)+2.6)}" font-size="7.5" text-anchor="end" fill="${SBR_MUT}">${fmtNum(v)}</text>`;
+    for(let s=1;s<=nSem;s+=nSem>10?4:2)g+=`<text x="${sbrF(X(s))}" y="${Hh-3}" font-size="7" text-anchor="middle" fill="${SBR_MUT}">${s===1?'sem. 1':s}</text>`;
+    const fins=[],linha=(q,k)=>{const [c,w,d]=EST[k],u=q.semanas.length;g+=`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${d?` stroke-dasharray="${d}"`:''} points="${q.semanas.map((v,s)=>`${sbrF(X(s+1))},${sbrF(Y(v[i]))}`).join(' ')}"/>`;return [X(u),Y(q.semanas[u-1][i])]};
+    outros.slice().reverse().forEach(q=>{const k=outros.indexOf(q)+1,[x,y]=linha(q,k);fins.push({x,y,t:curto(q.quad),k})});
+    if(atual){if(proj.length>1)g+=`<polyline fill="none" stroke="${SBR_INK}" stroke-width="2" stroke-dasharray="5 3" points="${proj.map(([s,v])=>`${sbrF(X(s))},${sbrF(Y(v))}`).join(' ')}"/>`;
+      const [x,y]=linha(atual,0);g+=`<circle cx="${sbrF(x)}" cy="${sbrF(y)}" r="3.2" fill="${SBR_INK}" stroke="#fff" stroke-width="0.8"/>`;const p=proj.at(-1);fins.push(proj.length>1?{x:X(p[0]),y:Y(p[1]),t:curto(atual.quad),k:0}:{x,y,t:curto(atual.quad),k:0})}
+    fins.sort((a,b)=>a.y-b.y);for(let j=1;j<fins.length;j++)if(fins[j].y-fins[j-1].y<8.5)fins[j].y=fins[j-1].y+8.5;
+    for(const f of fins)g+=`<text x="${sbrF(Math.max(...fins.map(z=>z.x))+4)}" y="${sbrF(f.y+2.6)}" font-size="7.5"${f.k?'':' font-weight="700"'} fill="${EST[f.k][0]}">${f.t}</text>`;
+    return `<div><div class="rp-sbpt"><b>${nome}</b><span>acumulado por semana</span></div><svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="${esc(nome)}: acumulado por semana de cada quadrimestre">${g}</svg></div>`;
+  };
+  const leg=`<div class="rp-sbleg">${atual?sbrAm(traco(0,1,17,5.5),`${esc(sbQuarterLabel(atual.quad))} (este)`):''}${atual&&F.diasResta?sbrAm(`<line x1="1" x2="17" y1="5.5" y2="5.5" stroke="${SBR_INK}" stroke-width="2" stroke-dasharray="5 3"/>`,'Previsto até o fim'):''}${outros.map((q,k)=>sbrAm(traco(k+1,1,17,5.5),esc(sbQuarterLabel(q.quad)))).join('')}</div>`;
+  return `<div class="rp-sbpain">${SB_SERIES.map(painel).join('')}</div>${leg}`;
+}
+// Tratamentos abertos de cada dentista, pelo tempo desde a 1ª consulta.
+function sbrOpenChart(L0,dents,fxD){
+  const T=dents.map(d=>{const l=L0.filter(x=>x.dent===d);return {d,n:l.length,f:[0,1,2,3].map(k=>l.filter(x=>fxD(x)===k).length)}});
+  const max=Math.max(1,...T.map(t=>t.n)),Wd=700,ml=186,mr=34,rowH=21,Hh=T.length*rowH+2,X=v=>(Wd-ml-mr)*v/max;
+  const COR=['#e6e0fb','#bcaef3','#7d66de','#3f2c9c'],TXT=['#111','#111','#fff','#fff'],NOME=['Até 30 dias','31 a 90 dias','91 a 180 dias','Mais de 180 dias'];
+  let g='';
+  T.forEach((t,j)=>{const y=j*rowH+3,h=15,nm=rpDn(t.d);let x=ml;
+    g+=`<text x="0" y="${y+11}" font-size="9.5" fill="#111">${esc(nm.length>34?nm.slice(0,33)+'…':nm)}</text>`;
+    t.f.forEach((v,k)=>{if(!v)return;const w=X(v);g+=`<rect x="${sbrF(x)}" y="${y}" width="${sbrF(w)}" height="${h}" fill="${COR[k]}" stroke="#fff" stroke-width="0.8"/>${w>=16?`<text x="${sbrF(x+w/2)}" y="${y+10.5}" font-size="8.5" text-anchor="middle" fill="${TXT[k]}">${fmtNum(v)}</text>`:''}`;x+=w});
+    g+=`<rect x="${ml}" y="${y}" width="${sbrF(x-ml)}" height="${h}" fill="none" stroke="#7d869c" stroke-width="0.6"/><text x="${sbrF(x+6)}" y="${y+11}" font-size="9.5" font-weight="700" fill="#111">${fmtNum(t.n)}</text>`});
+  const leg=`<div class="rp-sbleg"><span>Tempo desde a 1ª consulta:</span>${NOME.map((t,k)=>sbrAm(`<rect x="2" y="1" width="14" height="9" fill="${COR[k]}" stroke="#7d869c" stroke-width="0.6"/>`,t)).join('')}</div>`;
+  return `<div class="rp-sbgraf"><svg viewBox="0 0 ${Wd} ${Hh}" role="img" aria-label="Tratamentos abertos por dentista e tempo desde a 1ª consulta">${g}</svg></div>${leg}`;
+}
+const SBR_GAP_UNIT={M1:['pessoa com 1ª consulta','pessoas com 1ª consulta'],M2:['conclusão','conclusões'],M3:['criança na escovação','crianças na escovação'],M4:['preventivo','preventivos'],M5:['ART','ART']};
+function sbrMeta(){const p=state.preferences,Q=imapsQuarter();return {per:`${Q.q}º quadrimestre de ${Q.year}`,unit:p.unit||'Todas as unidades',at:fmtDateTime(new Date()),mode:'Q',title:'Relatório da Saúde Bucal · IMAPS'}}
+function sbReportBlocks(){
+  const S=sbAnalysis(),{Q,F,A}=S,I=F.imaps,m=sbrMeta(),fimC=sbDM(Q.fim),comPrev=F.runs>0,blocks=[];
+  const faixa=(lo,hi,f)=>lo!=null&&hi!=null&&hi-lo>=.05?`provável de ${f(lo)} a ${f(hi)}`:'',fxI=faixa(I.lo,I.hi,v=>fmtNum(v,1));
+  const L0=sbOpenList(S),dents=[...new Set(L0.map(x=>x.dent))].sort((a,b)=>a.localeCompare(b,'pt-BR'));rpSetNamer(dents);
+  const parts=['resumo','os 8 indicadores',rpOpt.sbR&&'ritmo semanal',rpOpt.sbA&&'tratamentos abertos',rpOpt.sbQ&&'quadrimestres comparados',rpOpt.sbC&&'confiança da previsão'].filter(Boolean);
+  const procDays=Object.keys(S.D).filter(d=>d>=Q.ini&&d<=Q.fim).sort();
+  blocks.push({html:`<header class="rp-hero"><div class="rp-hero-ic" data-icon="tooth"></div><div class="rp-hero-t"><span>Relatório da Saúde Bucal · IMAPS</span><h1>Fechamento do quadrimestre</h1><p>${esc(m.per)} · ${esc(m.unit)}</p></div>
+    <dl><div><dt>Conteúdo</dt><dd>${esc(rpCap(parts.join(', ')))}</dd></div><div><dt>Produção</dt><dd>${procDays.length?`${esc(fmtDate(procDays[0]))} a ${esc(fmtDate(procDays.at(-1)))} · ${F.diasResta?esc(sbPlural(F.diasResta,'dia útil','dias úteis'))+` até ${esc(fmtDate(Q.fim))}`:'quadrimestre fechado'}`:'Sem produção diária importada'}</dd></div><div><dt>Gerado em</dt><dd>${esc(m.at)}</dd></div></dl></header>`});
+  if(!Q.det.hasProc){blocks.push({html:'<p class="rp-empty">Importe o Procedimentos Detalhado do CELK do quadrimestre para montar o relatório.</p>'});return blocks}
+  /* 1 · resumo */
+  const m2=Q.ms.M2,garante=sbGuarantee(S),nP=k=>L0.filter(x=>x.pista===k).length,need2=sbNeed(Q,F,1),fracos=comPrev?F.ind.filter(x=>!x.fixo&&!sbOff(x.m)&&x.chance!=null&&x.chance<.5):[];
+  const leitura=[
+    `O IMAPS da Saúde Bucal está em <b>${I.hoje==null?'—':fmtNum(I.hoje,1)}</b>${comPrev&&I.med!=null?` e deve fechar em <b>${fmtNum(I.med,1)}</b>${fxI?` (${fxI})`:''}, com ${sbChance(I.c65)} de chance de ficar em ${IMAPS_MIN} ou mais`:''}.`,
+    fracos.length?`Com menos de 50% de chance de fechar na meta: ${fracos.map(x=>`<b>${x.m.id}</b> ${esc(SB_SHORT[x.m.id])} (${sbChance(x.chance)})`).join('; ')}.`:comPrev?'Todos os indicadores previstos têm 50% de chance ou mais de fechar na meta.':'',
+    F.diasResta&&need2!=null&&need2>0?`Para o M2 fechar em ${fmtPct(m2.rule.meta,0)}, faltam ${fmtNum(Math.ceil(need2))} conclusões além das previstas para as primeiras consultas: <b>${sbFx(need2/F.diasResta*5)} por semana</b> até ${fimC}.`:'',
+    L0.length?`${sbPlural(L0.length,'tratamento aberto','tratamentos abertos')}: ${fmtNum(nP('t'))} ${nP('t')===1?'pode ter terminado':'podem ter terminado'} sem a conclusão lançada. Conferir e lançar é o caminho mais rápido para o M2.${garante?` ${fmtNum(garante)} conclusões a mais garantem a meta do M2 mesmo no cenário ruim.`:''}`:'',
+    Q.list.some(sbOff)?`Fora da conta ou contando 0 por falta de dado: ${Q.list.filter(sbOff).map(x=>`${x.id} ${SB_SHORT[x.id]}`).join(', ')}.`:'',
+    S.semDiario.length?`Sem a produção de cada dia (importe de novo o Procedimentos Detalhado): ${S.semDiario.map(x=>fmtMonth(x,true)).join(', ')}.`:''].filter(Boolean);
+  blocks.push({html:`${rpH2('1 · Resumo',`IMAPS da Saúde Bucal, de 0 a 100 · mínimo ${IMAPS_MIN}`)}<div class="rp-kpis rp-k4">${rpKpi('IMAPS hoje',I.hoje==null?'—':fmtNum(I.hoje,1),`de 100 · mínimo ${IMAPS_MIN}`)}${rpKpi(`Previsto para ${fimC}`,I.med==null?'—':fmtNum(I.med,1),fxI||(comPrev?'':'sem previsão'))}${rpKpi(`Chance de ${IMAPS_MIN} ou mais`,comPrev?sbChance(I.c65):I.med!=null&&I.med>=IMAPS_MIN?'sim':'não',comPrev?`${fmtNum(F.runs)} simulações`:'sem simulação')}${rpKpi('Tratamentos abertos',fmtNum(L0.length),'1ª consulta sem conclusão')}</div>`});
+  blocks.push({html:`${sbrGauge(I,comPrev,fimC)}<section class="rp-card rp-ins"><h3>Leitura rápida</h3><ul>${leitura.map(t=>`<li><i style="background:${SBR_INK}"></i><span>${t}</span></li>`).join('')}</ul></section>`});
+  /* 2 · os 8 indicadores */
+  const contaTxt=x=>{const n=fmtNum(x.n,x.n%1?1:0),d=fmtNum(x.d,x.d%1?1:0);return {M1:`${n} pessoas ÷ ${d} vinculadas`,M2:`${n} concluídos ÷ ${d} com 1ª consulta`,M3:`${n} crianças ÷ ${d}`,M4:`${n} preventivos ÷ ${d} procedimentos`,M5:`${n} ART ÷ ${d} restaurações e ART`}[x.id]||imapsValueText(x)};
+  const ateTxt=x=>{const g=SBR_GAP_UNIT[x.id]&&x.gap;if(!g)return '';if(g.falta)return `Faltam ${fmtNum(g.falta)} ${g.falta===1?SBR_GAP_UNIT[x.id][0]:SBR_GAP_UNIT[x.id][1]} para ${fmtPct(x.rule.meta,0)}`;
+    return `Na meta${{M2:` · cabem ${sbPlural(g.folga,'1ª consulta','1ªs consultas')} sem conclusão`,M4:` · cabem ${sbPlural(g.folga,'procedimento','procedimentos')} não preventivos`,M5:` · cabem ${sbPlural(g.folga,'restauração','restaurações')} sem ART`}[x.id]||''}`};
+  const linhas2=F.ind.map(x=>{const mm=x.m;
+    if(sbOff(mm))return `<tr><td><b>${mm.id}</b> ${esc(SB_SHORT[mm.id])}</td><td colspan="4" class="rp-mut">${esc(sbMissText(mm))}${IMAPS_KEEP.includes(mm.id)?' Conta 0.':''}</td></tr>`;
+    return `<tr><td><b>${mm.id}</b> ${esc(SB_SHORT[mm.id])}</td><td class="num"><b>${fmtPct(mm.r,1)}</b> <span class="rp-mut">${mm.semDen?'numerador 0':esc(contaTxt(mm))}</span></td><td class="num">${fmtNum(100*(mm.pontos||0),1)} <span class="rp-mut">/ ${fmtNum(100*mm.rule.weight)}</span></td><td class="num">${x.fixo?'—':`${sbrFxChip(x.chance>=.8?'meta':x.chance>=.4?'meio':'corte')} ${sbChance(x.chance)}`}</td><td>${esc(ateTxt(mm))}</td></tr>`}).join('');
+  blocks.push({brk:'soft',html:`${rpH2('2 · Os 8 indicadores',`hoje e previsto para ${fimC}, na proporção da meta de cada um`)}${sbrRulers(F,fimC)}`});
+  blocks.push({html:`<section class="rp-card"><table class="rp-tbl"><thead><tr><th>Indicador</th><th class="num">Hoje</th><th class="num">Pontos</th><th class="num">Chance da meta</th><th>Até a meta, com o já lançado</th></tr></thead><tbody>${linhas2}</tbody></table>
+    ${comPrev?`<p class="rp-note">A previsão conta o que está lançado até ${fmtDate(F.ref)} e, para cada semana que falta, sorteia uma das ${sbPlural(F.blocos,'semana já trabalhada','semanas já trabalhadas')}, ${fmtNum(F.runs)} vezes. Na faixa provável caem 8 de cada 10 fechamentos.</p>`:''}</section>`});
+  /* 3 · ritmo */
+  if(rpOpt.sbR){
+    const W=F.semanas,inteiras=W.filter(w=>!w.faltam&&w.dias>=3).slice(-4);
+    const linhaR=([,i,nome,minus])=>{const mm=Q.ms[SB_SERIE_IND[i]],need=sbNeed(Q,F,i),media=inteiras.length?inteiras.reduce((t,w)=>t+w.lancado[i]/w.dias*5,0)/inteiras.length:null;
+      const previsto=W.reduce((t,w)=>t+(w.prev?w.prev[i][1]:0),0),porSem=F.diasResta?previsto/F.diasResta*5:null,precisa=need==null?null:need<=0?0:F.diasResta?need/F.diasResta*5:null;
+      const tom=need==null?'':need<=0||(porSem!=null&&precisa!=null&&porSem>=precisa)?'meta':porSem!=null&&precisa!=null&&porSem>=precisa*.75?'meio':'corte';
+      const txt=need==null?'Falta o denominador':need<=0?'O previsto já basta para a meta':tom==='meta'?'No ritmo previsto, chega na meta':`Faltam ${fmtNum(Math.ceil(need))} ${minus} em ${sbPlural(F.diasResta,'dia útil','dias úteis')}`;
+      return `<tr><td><b>${mm.id}</b> ${esc(SB_SHORT[mm.id])}<br><span class="rp-mut">${nome}</span></td><td class="num">${sbFx(media)}</td><td class="num">${sbFx(porSem)}</td><td class="num"><b>${precisa==null?'—':sbFx(precisa)}</b></td><td>${tom?sbrFxChip(tom)+' ':''}${txt}</td></tr>`};
+    blocks.push({brk:'soft',html:`${rpH2('3 · Ritmo semanal','registros lançados no CELK, por semana de 5 dias úteis')}${F.diasResta?`<section class="rp-card"><table class="rp-tbl"><thead><tr><th>Indicador</th><th class="num">Últimas semanas inteiras</th><th class="num">Previsto por semana</th><th class="num">Precisa por semana</th><th>Leitura</th></tr></thead><tbody>${SB_SERIES.map(linhaR).join('')}</tbody></table></section>`:'<p class="rp-note">Os relatórios já vão até o fim do quadrimestre.</p>'}`});
+    if(W.length)blocks.push({html:`<section class="rp-card"><h3>Semana a semana</h3>${sbrWeeks(S)}<p class="rp-note">O número em cima de cada barra é o total da semana (lançado mais o previsto). Primeiras consultas aqui são as lançadas, antes de tirar as repetidas.</p></section>`});
+  }
+  /* 4 · tratamentos abertos, sem nomes de pacientes */
+  if(rpOpt.sbA){
+    const fxD=x=>x.dias<=30?0:x.dias<=90?1:x.dias<=180?2:3,linhaD=(rot,l,cls)=>`<tr${cls?` class="${cls}"`:''}><td>${rot}</td><td class="num"><b>${fmtNum(l.length)}</b></td>${[0,1,2,3].map(k=>`<td class="num">${fmtNum(l.filter(x=>fxD(x)===k).length)}</td>`).join('')}${['t','u','l'].map(k=>`<td class="num">${fmtNum(l.filter(x=>x.pista===k).length)}</td>`).join('')}</tr>`;
+    blocks.push({brk:'soft',html:`${rpH2('4 · Tratamentos abertos',`1ª consulta nos 12 meses até ${fmtDate(S.ref)} sem conclusão lançada`)}${L0.length?`<section class="rp-card">${sbrOpenChart(L0,dents,fxD)}</section>`:'<p class="rp-note">Nenhum tratamento aberto nos relatórios importados.</p>'}`});
+    if(L0.length)blocks.push({html:`<section class="rp-card"><table class="rp-tbl"><thead><tr><th>Dentista</th><th class="num">Abertos</th><th class="num">Até 30 dias</th><th class="num">31 a 90</th><th class="num">91 a 180</th><th class="num">Mais de 180</th><th class="num">Podem ter terminado</th><th class="num">Só a 1ª consulta</th><th class="num">Sem vir há +90 dias</th></tr></thead><tbody>${dents.map(d=>linhaD(esc(rpDn(d)),L0.filter(x=>x.dent===d))).join('')}${dents.length>1?linhaD('Total',L0,'rp-tot'):''}</tbody></table>
+      <p class="rp-note">Tempo contado desde a 1ª consulta. "Podem ter terminado": duas visitas ou mais, a última foi restauração, ART, raspagem ou profilaxia e faz mais de 45 dias. Cada conclusão lançada até ${fimC} soma no M2 sem aumentar o denominador. A lista com nomes fica na página Indicadores › Municipal › Tratamentos abertos.</p></section>`});
+  }
+  /* 5 · quadrimestres comparados */
+  if(rpOpt.sbQ){
+    const QQ=sbQuads(S.D,S.off).filter(q=>q.desdeInicio&&q.semanas.length),atual=QQ.find(q=>q.quad===sbQKey(Q)),outros=QQ.filter(q=>q.quad<sbQKey(Q)).slice(-3).reverse();
+    const semN=atual?atual.semanas.length-(F.semanas[atual.semanas.length-1]?.faltam?1:0):0;
+    const linhaQ=q=>{const v=q.semanas[semN-1],u=q.semanas.at(-1);return `<tr${q===atual?' class="rp-tot"':''}><td>${esc(sbQuarterLabel(q.quad))}${q===atual?' <span class="rp-mut">(este)</span>':''}</td>${SB_SERIES.map(s=>`<td class="num">${v?fmtNum(v[s[1]]):'—'}</td>`).join('')}<td class="num">${q.inteiro?`${fmtNum(u[0])} · ${fmtNum(u[1])}`:q===atual?'<span class="rp-mut">em curso</span>':'—'}</td></tr>`};
+    blocks.push({brk:'soft',html:`${rpH2('5 · Quadrimestres comparados',semN?`acumulado até a semana ${semN} de cada quadrimestre`:'')}${atual&&semN&&outros.length?`<section class="rp-card">${sbrQuads(F,atual,outros)}</section>`:'<p class="rp-note">Importe o Procedimentos Detalhado dos quadrimestres anteriores para comparar.</p>'}`});
+    if(atual&&semN&&outros.length)blocks.push({html:`<section class="rp-card"><table class="rp-tbl"><thead><tr><th>Quadrimestre</th>${SB_SERIES.map(s=>`<th class="num">${s[2]}</th>`).join('')}<th class="num">Fechou com (1ªs consultas · conclusões)</th></tr></thead><tbody>${[atual,...outros].map(linhaQ).join('')}</tbody></table></section>`});
+  }
+  /* 6 · confiança da previsão */
+  if(rpOpt.sbC)blocks.push({brk:false,html:`${rpH2('6 · Quanto confiar na previsão')}<section class="rp-card"><p class="rp-sbp">${A.quads.length?`Testada ${A.quads.length===1?`no ${sbQuarterLabel(A.quads[0])}`:`em ${A.quads.map(sbQuarterLabel).join(', ')}`}, com ${sbPlural(A.checagens,'checagem','checagens')}: em cada quadrimestre fechado, a previsão foi refeita com o que havia em vários pontos do caminho e comparada com o que fechou. ${A.padrao?'Ainda são poucas checagens (menos de 15), então a faixa provável usa o fator 1,6 do teste de 2026.':`A faixa provável usa o fator ${fmtNum(A.k,2)}, o menor que acertou pelo menos 8 em 10 vezes.`}`:'Ainda não há quadrimestre inteiro importado com a produção de cada dia: a faixa provável usa o fator 1,6 do teste de 2026. Importe o Procedimentos Detalhado de um quadrimestre fechado para testar com os dados do CS.'} A previsão não sabe de férias, mutirão ou falta de material: use como alerta, não como certeza.</p></section>`});
+  blocks.push({html:'<p class="rp-note">Só números da Saúde Bucal: este relatório não traz nome nem dado de paciente.</p>'});
+  if(blocks[1])blocks[1].brk=false;
+  return blocks;
+}
+function rpMeta(){if(rpMode==='sb')return sbrMeta();const p=state.preferences,per=procPeriod();return {per:per.label,unit:p.unit||'Todas as unidades',at:fmtDateTime(new Date()),mode:per.mode,title:'Relatório da Análise · Saúde Bucal'}}
+function rpBlocks(){if(rpMode==='sb')return sbReportBlocks();const per=procPeriod(),f=procFilters(),m=rpMeta(),blocks=[];rpSetNamer(rpDentistOrder(per));
   const parts=[rpOpt.ind&&'procedimentos individuais',rpOpt.grp&&'atividades coletivas',rpOpt.sx&&rpStatsResult()&&'análise estatística'].filter(Boolean);
   blocks.push({html:`<header class="rp-hero"><div class="rp-hero-ic" data-icon="tooth"></div><div class="rp-hero-t"><span>Relatório da Análise · Saúde Bucal</span><h1>${esc(per.mode==='M'?'Produção do mês':per.mode==='Q'?'Produção do quadrimestre':'Produção do ano')}</h1><p>${esc(m.per)} · ${esc(m.unit)}</p></div>
     <dl><div><dt>Conteúdo</dt><dd>${esc(parts.length?parts.join(', ').replace(/^./,c=>c.toUpperCase()):'—')}</dd></div><div><dt>Fonte</dt><dd>CELK · Procedimentos Detalhado e Atividades em Grupo</dd></div><div><dt>Gerado em</dt><dd>${esc(m.at)}</dd></div></dl></header>`});
@@ -3937,31 +4503,31 @@ function rpPaginate(blocks,meas){meas.innerHTML=blocks.map(b=>`<div class="rp-bl
   blocks.forEach((b,i)=>{let pg=pages.at(-1);const c=cap(pages.length-1),brk=b.brk===true||(b.brk==='soft'&&used>c*.5);if(!pg||(pg.length&&(brk||used+gap+hs[i]>c))){pages.push(pg=[]);used=0}used+=(pg.length?gap:0)+hs[i];pg.push(i)});
   meas.innerHTML='';return pages}
 function rpRender(){const ov=document.getElementById('rpOverlay');if(!ov)return;const blocks=rpBlocks(),m=rpMeta(),pages=rpPaginate(blocks,ov.querySelector('.rp-measure')),n=pages.length;
-  const wrap=ov.querySelector('.rp-pages');wrap.innerHTML=pages.map((pg,pi)=>`<section class="rp-page${pi===0?' rp-first':''}" aria-label="Página ${pi+1} de ${n}">${pi?`<div class="rp-run"><b>Relatório da Análise · Saúde Bucal</b><span>${esc(m.per)} · ${esc(m.unit)}</span></div>`:''}<div class="rp-body">${pg.map(i=>`<div class="rp-blk">${blocks[i].html}</div>`).join('')}</div><footer class="rp-foot"><span>Acompanhamento Odontológico v${APP_VERSION} · gerado em ${esc(m.at)} · prévia calculada dos relatórios do CELK, não homologada</span><b>Página ${pi+1} de ${n}</b></footer></section>`).join('');
+  const wrap=ov.querySelector('.rp-pages');wrap.innerHTML=pages.map((pg,pi)=>`<section class="rp-page${pi===0?' rp-first':''}" aria-label="Página ${pi+1} de ${n}">${pi?`<div class="rp-run"><b>${esc(m.title)}</b><span>${esc(m.per)} · ${esc(m.unit)}</span></div>`:''}<div class="rp-body">${pg.map(i=>`<div class="rp-blk">${blocks[i].html}</div>`).join('')}</div><footer class="rp-foot"><span>Acompanhamento Odontológico v${APP_VERSION} · gerado em ${esc(m.at)} · prévia calculada dos relatórios do CELK, não homologada</span><b>Página ${pi+1} de ${n}</b></footer></section>`).join('');
   hydrateIcons(wrap);const info=ov.querySelector('#rpInfo');if(info)info.textContent=`${m.per} · ${n} página${n===1?'':'s'} A4`;rpZoom()}
 function rpZoom(){const ov=document.getElementById('rpOverlay');if(!ov)return;const w=ov.querySelector('.rp-scroll')?.clientWidth||window.innerWidth;ov.style.setProperty('--rpz',String(Math.min(1,Math.max(.3,(w-24)/(210*RP_MM)))))}
-function rpOpen(){const hasSx=!!rpStatsResult(),p=state.preferences;rpOpt.sx=hasSx&&p.procView==='stats';if(document.getElementById('drawerBackdrop')?.classList.contains('open'))closeDrawer();
-  let ov=document.getElementById('rpOverlay');if(!ov){ov=document.createElement('div');ov.id='rpOverlay';ov.className='rp-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Relatório da Análise em PDF');document.body.appendChild(ov)}
+function rpOpen(mode='analise'){rpMode=mode==='sb'?'sb':'analise';const sb=rpMode==='sb',hasSx=!sb&&!!rpStatsResult(),p=state.preferences;if(!sb)rpOpt.sx=hasSx&&p.procView==='stats';if(document.getElementById('drawerBackdrop')?.classList.contains('open'))closeDrawer();
+  let ov=document.getElementById('rpOverlay');if(!ov){ov=document.createElement('div');ov.id='rpOverlay';ov.className='rp-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');document.body.appendChild(ov)}ov.setAttribute('aria-label',sb?'Relatório da Saúde Bucal em PDF':'Relatório da Análise em PDF');
   const opt=(k,label,dis=false,hint='')=>`<label class="rp-opt${dis?' off':''}"${hint?` title="${esc(hint)}"`:''}><input type="checkbox" data-rp-opt="${k}"${rpOpt[k]&&!dis?' checked':''}${dis?' disabled':''}><span>${esc(label)}</span></label>`;
-  ov.innerHTML=`<div class="rp-bar"><div class="rp-bar-t"><b>Relatório em PDF · prévia</b><span id="rpInfo"></span></div>
-    <div class="rp-opts" role="group" aria-label="O que entra no relatório">${opt('ind','Procedimentos individuais')}${opt('grp','Atividades coletivas')}${opt('sx','Análise estatística',!hasSx,hasSx?'':'Monte um teste na aba Análise estatística para ele entrar no relatório.')}${opt('anon','Esconder nome dos dentistas')}</div>
+  ov.innerHTML=`<div class="rp-bar"><div class="rp-bar-t"><b>${sb?'Relatório da Saúde Bucal':'Relatório em PDF'} · prévia</b><span id="rpInfo"></span></div>
+    <div class="rp-opts" role="group" aria-label="O que entra no relatório">${sb?`${opt('sbR','Ritmo semanal')}${opt('sbA','Tratamentos abertos')}${opt('sbQ','Quadrimestres comparados')}${opt('sbC','Confiança da previsão')}`:`${opt('ind','Procedimentos individuais')}${opt('grp','Atividades coletivas')}${opt('sx','Análise estatística',!hasSx,hasSx?'':'Monte um teste na aba Análise estatística para ele entrar no relatório.')}`}${opt('anon','Esconder nome dos dentistas')}</div>
     <div class="rp-acts"><button class="btn" type="button" data-rp-close>Fechar</button><button class="btn primary" type="button" data-rp-print><span data-icon="print"></span>Salvar PDF</button></div>
-    <p class="rp-tip">Na janela de impressão, escolha <b>Salvar como PDF</b> como destino. O período e os filtros são os da página Análise.</p></div>
+    <p class="rp-tip">Na janela de impressão, escolha <b>Salvar como PDF</b> como destino. ${sb?'O quadrimestre e a unidade são os escolhidos no topo. O resumo e os 8 indicadores entram sempre.':'O período e os filtros são os da página Análise.'}</p></div>
     <div class="rp-scroll"><div class="rp-doc rp-pages"></div></div><div class="rp-doc rp-measure" aria-hidden="true"></div>`;
-  hydrateIcons(ov);document.body.classList.add('rp-on');rpPageStyle(true);ov.hidden=false;rpRender();ov.querySelector('[data-rp-print]')?.focus();audit('analysis_report_opened',{period:procPeriod().label})}
+  hydrateIcons(ov);document.body.classList.add('rp-on');rpPageStyle(true);ov.hidden=false;rpRender();ov.querySelector('[data-rp-print]')?.focus();audit(sb?'sb_report_opened':'analysis_report_opened',{period:rpMeta().per})}
 function rpClose(){const ov=document.getElementById('rpOverlay');if(ov){ov.hidden=true;ov.innerHTML=''}document.body.classList.remove('rp-on');rpPageStyle(false)}
 // @page só enquanto a prévia está aberta: a impressão comum das outras páginas continua com a margem padrão.
 function rpPageStyle(on){let s=document.getElementById('rpPageStyle');if(!on){s?.remove();return}if(!s){s=document.createElement('style');s.id='rpPageStyle';s.textContent='@page{size:A4;margin:0}';document.head.appendChild(s)}}
-function rpFileName(){const p=state.preferences,per=procPeriod(),pl=per.mode==='M'?p.month:per.mode==='Q'?`${p.year}-Q${p.quarter}`:String(p.year);return `Relatorio-Analise-${pl}${p.unit?`-${sxSlug(p.unit)}`:''}`}
-function rpPrint(){const t=document.title,restore=()=>{document.title=t;window.removeEventListener('afterprint',restore)};document.title=rpFileName();window.addEventListener('afterprint',restore);audit('analysis_report_printed',{period:procPeriod().label,parts:Object.entries(rpOpt).filter(([,v])=>v).map(([k])=>k)});window.print();setTimeout(restore,1500)}
-function rpClick(ev){const el=ev.target.closest('[data-rp-open],[data-rp-close],[data-rp-print]');if(!el)return;if(el.hasAttribute('data-rp-open'))return rpOpen();if(el.hasAttribute('data-rp-close'))return rpClose();return rpPrint()}
+function rpFileName(){const p=state.preferences;if(rpMode==='sb')return `Relatorio-SaudeBucal-${p.year}-Q${p.quarter}${p.unit?`-${sxSlug(p.unit)}`:''}`;const per=procPeriod(),pl=per.mode==='M'?p.month:per.mode==='Q'?`${p.year}-Q${p.quarter}`:String(p.year);return `Relatorio-Analise-${pl}${p.unit?`-${sxSlug(p.unit)}`:''}`}
+function rpPrint(){const t=document.title,restore=()=>{document.title=t;window.removeEventListener('afterprint',restore)};document.title=rpFileName();window.addEventListener('afterprint',restore);audit(rpMode==='sb'?'sb_report_printed':'analysis_report_printed',{period:rpMeta().per,parts:Object.entries(rpOpt).filter(([,v])=>v).map(([k])=>k)});window.print();setTimeout(restore,1500)}
+function rpClick(ev){const el=ev.target.closest('[data-rp-open],[data-rp-close],[data-rp-print]');if(!el)return;if(el.hasAttribute('data-rp-open'))return rpOpen('analise');if(el.hasAttribute('data-rp-close'))return rpClose();return rpPrint()}
 function rpChange(ev){const k=ev.target?.dataset?.rpOpt;if(!k||!(k in rpOpt))return;rpOpt[k]=ev.target.checked;rpRender()}
 function sourceLabelForProc(source){return source==='group'?'CELK · atividades em grupo':'CELK · procedimentos detalhados'}
 function fullYearProcedureOptions(year,unit){return aggregateProcedureYear(year,unit).procedureCounts.map(p=>p.descriptionNormalized).sort((a,b)=>a.localeCompare(b,'pt-BR'))}
 function procLabelFor(key,year,unit){const p=aggregateProcedureYear(year,unit).procedureCounts.find(x=>x.descriptionNormalized===key);return p?(p.descriptionOriginal||p.descriptionNormalized):key}
 
 const VIEW_META={overview:['Acompanhamento Odontológico','Acompanhamento mensal e quadrimestral com leitura municipal, federal e painel operacional 2I.'],municipal:['Indicadores','Apuração do quadrimestre pelas regras de Florianópolis. Prévia calculada do CELK, não homologada.'],federal:['Indicadores','Faixas das Notas Metodológicas de maio de 2026, mês a mês e no quadrimestre. Prévia calculada do CELK, não homologada.'],pregnant:['Gestantes · 2I','Fila de contato do indicador 2I: quem ainda falta atender, em que etapa está cada gestante e o que fazer agora.'],procedures:['Análise','O que a equipe de saúde bucal fez, calculado direto dos relatórios Procedimentos Detalhado e Atividades em Grupo do CELK.'],settings:['Configurações','Salvamento e backup, arquivos importados, verificação dos dados e conferência por procedimento.'],pse:['PSE · Avaliações nas escolas','Avaliações de saúde bucal do PSE, cruzadas com a atividade coletiva e a produção do CELK, e o acompanhamento dos seus alunos.'],criancas:['Crianças','Crianças de 0 a 12 anos da área do CS: Metabase (0 a 2 anos), CELK (atendidas nos últimos 2 anos) e meus alunos do PSE, com a consulta odontológica e a Classificação de Risco.'],bolsa:['Bolsa Família','Pessoas e famílias do Mapa de Acompanhamento do Bolsa Família (e-Gestor) e quem tem C01 marcado à mão, com a consulta odontológica pelo CELK.'],idosos:['Idosos','Idosos da área do CS (lista do Metabase), com a consulta odontológica, as ILPIs e quem está acamado ou restrito ao domicílio.'],condicoes:['Condições de saúde','Pessoas com hipertensão e diabetes (listas do Metabase), imunossupressão e deficiência (marcadas pela equipe), com a consulta odontológica e a Classificação de Risco.'],risco:['Classificação de Risco','Classificação global das pessoas da área do CS pelo Protocolo de Estratificação de Risco'],calculator:['Calculadora odontopediátrica','Doses de antibióticos e analgésicos por peso, para prescrição em quadros odontológicos infantis.'],textos:['Textos prontos','Mensagens de WhatsApp, evoluções, receitas e orientações do dia a dia. Preencha o paciente uma vez e copie com um clique.']};
-function migrateState(raw){const d=defaultState(),s=raw&&typeof raw==='object'?raw:{};const out={...d,...s,preferences:{...d.preferences,...(s.preferences||{})},gestantes:{...d.gestantes,...(s.gestantes||{}),followups:{...d.gestantes.followups,...(s.gestantes?.followups||{})},merges:{...d.gestantes.merges,...(s.gestantes?.merges||{})},excluded:{...d.gestantes.excluded,...(s.gestantes?.excluded||{})},overrides:{...d.gestantes.overrides,...(s.gestantes?.overrides||{})},manual:Array.isArray(s.gestantes?.manual)?s.gestantes.manual:[]},columnMappings:{...d.columnMappings,...(s.columnMappings||{}),consulta2i:{...d.columnMappings.consulta2i,...(s.columnMappings?.consulta2i||{})}}};out.snapshots=Array.isArray(s.snapshots)?s.snapshots:[];for(const sn of out.snapshots){regroupM3Ages(sn);flagGroupPraticasOld(sn)}for(const sn of out.snapshots)if(CUMULATIVE_2I_PROFILES.includes(sn.profile)&&sn.supersededBy)sn.supersededBy=null;out.patientDirectory=s.patientDirectory&&typeof s.patientDirectory==='object'?s.patientDirectory:{};out.imaps={extras:{...(s.imaps?.extras&&typeof s.imaps.extras==='object'?s.imaps.extras:{})}};out.pse={mine:{...(s.pse?.mine||{})},dec:{...(s.pse?.dec||{})},overrides:{...(s.pse?.overrides||{})},followups:{...(s.pse?.followups||{})}};out.risco=rkMigrate(s.risco);out.idosos=idMigrate(s.idosos);out.equipes={alias:{...(s.equipes?.alias&&typeof s.equipes.alias==='object'?s.equipes.alias:{})}};out.condicoes=cdMigrate(s.condicoes);out.textos=tpMigrate(s.textos);
+function migrateState(raw){const d=defaultState(),s=raw&&typeof raw==='object'?raw:{};const out={...d,...s,preferences:{...d.preferences,...(s.preferences||{})},gestantes:{...d.gestantes,...(s.gestantes||{}),followups:{...d.gestantes.followups,...(s.gestantes?.followups||{})},merges:{...d.gestantes.merges,...(s.gestantes?.merges||{})},excluded:{...d.gestantes.excluded,...(s.gestantes?.excluded||{})},overrides:{...d.gestantes.overrides,...(s.gestantes?.overrides||{})},manual:Array.isArray(s.gestantes?.manual)?s.gestantes.manual:[]},columnMappings:{...d.columnMappings,...(s.columnMappings||{}),consulta2i:{...d.columnMappings.consulta2i,...(s.columnMappings?.consulta2i||{})}}};out.snapshots=Array.isArray(s.snapshots)?s.snapshots:[];for(const sn of out.snapshots){regroupM3Ages(sn);flagGroupPraticasOld(sn)}for(const sn of out.snapshots)if(CUMULATIVE_2I_PROFILES.includes(sn.profile)&&sn.supersededBy)sn.supersededBy=null;out.patientDirectory=s.patientDirectory&&typeof s.patientDirectory==='object'?s.patientDirectory:{};out.imaps={extras:{...(s.imaps?.extras&&typeof s.imaps.extras==='object'?s.imaps.extras:{})},semAtend:Array.isArray(s.imaps?.semAtend)?s.imaps.semAtend.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x))):[]};out.pse={mine:{...(s.pse?.mine||{})},dec:{...(s.pse?.dec||{})},overrides:{...(s.pse?.overrides||{})},followups:{...(s.pse?.followups||{})}};out.risco=rkMigrate(s.risco);out.idosos=idMigrate(s.idosos);out.equipes={alias:{...(s.equipes?.alias&&typeof s.equipes.alias==='object'?s.equipes.alias:{})}};out.condicoes=cdMigrate(s.condicoes);out.textos=tpMigrate(s.textos);
   // v2.51: situação marcada na aba Idosos (por prontuário) e C05 marcado na Classificação de Risco passam para o mesmo lugar.
   {const cs=out.condicoes.sit;for(const [c,v] of Object.entries(out.idosos.sit||{}))if(v&&!cs[`p:${c}`])cs[`p:${c}`]=v;out.idosos.sit={};for(const [k,c] of Object.entries(out.risco.crit||{}))if(c?.C05){if(!cs[k])cs[k]='acamado_domiciliado';delete c.C05;if(!Object.keys(c).length)delete out.risco.crit[k]}}out.denominators=Array.isArray(s.denominators)?s.denominators:[];out.populationInputs=Array.isArray(s.populationInputs)?s.populationInputs:[];out.audit=Array.isArray(s.audit)?s.audit:[];out.schemaVersion=SCHEMA_VERSION;out.appVersion=APP_VERSION;delete out.security;
   {let back=0;for(const [id,x] of Object.entries(out.gestantes.excluded||{}))if(x?.source==='monitora_puerperio'){delete out.gestantes.excluded[id];back++}if(back)out.audit.push({id:uuid(),at:nowISO(),action:'legacy_puerperio_removal_to_history',details:{count:back,note:'Puérperas que tinham sido removidas da lista voltaram a existir e aparecem no Histórico (v2.38).'}})}
@@ -3998,7 +4564,9 @@ function refreshSaveStatus(){
 }
 const VIEW_RENDERERS={overview:()=>overviewHTML(),municipal:()=>municipalHTML(),federal:()=>federalHTML(),pregnant:()=>pregnancyHTML(),procedures:()=>proceduresHTML(),pse:()=>pseHTML(),criancas:()=>criancasHTML(),idosos:()=>idososHTML(),bolsa:()=>bolsaHTML(),condicoes:()=>condicoesHTML(),risco:()=>riscoHTML(),settings:()=>settingsHTML(),calculator:()=>calculatorHTML(),textos:()=>textosHTML()};
 let staleViews=new Set(Object.keys(VIEW_RENDERERS));
-function renderView(v){const el=document.getElementById(`view-${v}`);if(!el||!VIEW_RENDERERS[v])return;el.innerHTML=VIEW_RENDERERS[v]();hydrateIcons(el);staleViews.delete(v)}
+function renderView(v){const el=document.getElementById(`view-${v}`);if(!el||!VIEW_RENDERERS[v])return;el.innerHTML=VIEW_RENDERERS[v]();hydrateIcons(el);staleViews.delete(v)
+  // v2.70: no celular os gráficos da Saúde Bucal rolam para o lado; começam mostrando as semanas mais recentes e a previsão.
+  if(v==='municipal')el.querySelectorAll('.sb-graf').forEach(g=>{if(g.scrollWidth>g.clientWidth)g.scrollLeft=g.scrollWidth})}
 function renderAllViews(){for(const v of Object.keys(VIEW_RENDERERS))if(staleViews.has(v))renderView(v)}
 function refreshAll(){
   fillContextFilters();
@@ -6056,6 +6624,7 @@ function setupEvents(){
   document.addEventListener('change',e=>{if(e.target.hasAttribute('data-autosave-toggle'))return setAutosave(e.target.checked);if(e.target.dataset.toggleEncerrada)return toggleGestacaoEncerrada(e.target.dataset.toggleEncerrada);if(e.target.matches('.preg-filter')){state.preferences[e.target.dataset.pregFilter]=e.target.value;queueSave();refreshAll()}if(e.target.id==='sourceMode')updatePreference('sourceMode',e.target.value);if(e.target.id==='settingsTarget'||e.target.id==='targetScore')updatePreference('targetScore',clamp(Number(e.target.value),0,100));
     if(e.target.hasAttribute('data-proc-dentist-sel')){state.preferences.procDentist=e.target.value;queueSave();refreshAll()}
   });
+  document.addEventListener('click',sbClick);document.addEventListener('input',sbInput);document.addEventListener('input',e=>{if(e.target.id==='sbBusca')sbSearch()});document.addEventListener('change',sbChange);
   document.addEventListener('click',rpClick);document.addEventListener('change',rpChange);window.addEventListener('resize',debounce(rpZoom,120));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('rp-on'))rpClose()});
   document.addEventListener('click',sxClick);document.addEventListener('change',sxChange);document.addEventListener('click',pseClick);document.addEventListener('click',pregPhoneClick);document.addEventListener('change',pseChange);document.addEventListener('input',debounce(pseInput,250));
   document.addEventListener('click',tpClick);document.addEventListener('input',tpInput);document.addEventListener('change',tpInput);document.addEventListener('click',cdClick);document.addEventListener('input',debounce(cdInput,200));document.addEventListener('click',crClick);document.addEventListener('change',crChange);document.addEventListener('input',debounce(crInput,250));document.addEventListener('click',idClick);document.addEventListener('click',bfClick);document.addEventListener('input',debounce(bfInput,250));document.addEventListener('change',idChange);document.addEventListener('input',debounce(idInput,250));document.addEventListener('click',rkClick);document.addEventListener('click',trClick);document.addEventListener('input',debounce(trInput,150));document.addEventListener('change',rkChange);document.addEventListener('input',debounce(rkInput,250));document.addEventListener('keydown',rkKey);
@@ -6069,5 +6638,5 @@ function setupEvents(){
   let dragDepth=0;window.addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;document.getElementById('dropOverlay').classList.add('open')});window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;document.getElementById('dropOverlay').classList.remove('open')}});window.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;document.getElementById('dropOverlay').classList.remove('open');if(e.dataTransfer.files.length)importFiles(e.dataTransfer.files)});
 }
 
-async function bootstrap(){hydrateIcons();setupEvents();setupMobile();watchTopActions();localSave.enabled=readAutosavePref();let restored=null;if(localSave.enabled){restored=await loadFromBrowser();if(restored?.state){state=restored.state;localSave.lastSavedAt=restored.savedAt||null}}state=migrateState(state);recomputeSupersession('celk_procedimentos_detalhado');activeView=state.preferences.view||'overview';refreshAll();if(restored?.state)toast(`Dados restaurados deste navegador (salvos em ${fmtDateTime(restored.savedAt)}).`);window.__APP_TEST_API__={version:APP_VERSION,importFiles:(f)=>importFiles(f,{review:false}),runSelfTests,getState:()=>state,getProcedureMonth:mk=>aggregateProcedureMonth(mk),getGroupMonth:mk=>aggregateGroupMonth(mk),getConsolidatedMonth:mk=>aggregateConsolidatedMonth(mk),getEpisodes:()=>getActive2ISnapshot()?.episodes||[],calculations:{municipalComponents,federalComponents,quarterMunicipal,quarterFederal,federalQuadrimestralOutlook,quadrimestralOutlook,metaProgress,metaCard,quarterMonths,nowISO,isMonthOver,isQuarterOver,imapsQuarter},reset:async()=>{state=defaultState();sessionRaw=new Map();await persistState();refreshAll()}}}
+async function bootstrap(){hydrateIcons();setupEvents();setupMobile();watchTopActions();localSave.enabled=readAutosavePref();let restored=null;if(localSave.enabled){restored=await loadFromBrowser();if(restored?.state){state=restored.state;localSave.lastSavedAt=restored.savedAt||null}}state=migrateState(state);recomputeSupersession('celk_procedimentos_detalhado');activeView=state.preferences.view||'overview';refreshAll();if(restored?.state)toast(`Dados restaurados deste navegador (salvos em ${fmtDateTime(restored.savedAt)}).`);window.__APP_TEST_API__={version:APP_VERSION,importFiles:(f)=>importFiles(f,{review:false}),runSelfTests,getState:()=>state,getProcedureMonth:mk=>aggregateProcedureMonth(mk),getGroupMonth:mk=>aggregateGroupMonth(mk),getConsolidatedMonth:mk=>aggregateConsolidatedMonth(mk),getEpisodes:()=>getActive2ISnapshot()?.episodes||[],calculations:{municipalComponents,federalComponents,quarterMunicipal,quarterFederal,federalQuadrimestralOutlook,quadrimestralOutlook,metaProgress,metaCard,quarterMonths,nowISO,isMonthOver,isQuarterOver,imapsQuarter,imapsProduction,sbAnalysis,sbForecast,sbBacktest,sbQuads,sbOpenList,sbWeeks,sbWorkdays,sbHolidays},reset:async()=>{state=defaultState();sessionRaw=new Map();await persistState();refreshAll()}}}
 bootstrap();
