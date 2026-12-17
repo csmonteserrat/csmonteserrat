@@ -1,4 +1,4 @@
-# Acompanhamento Odontológico · versão 2.70
+# Acompanhamento Odontológico · versão 2.71
 
 Ferramenta estática para leitura de relatórios do CELK e consolidados do Metabase, com organização mensal e quadrimestral dos indicadores municipais, federais e 2I de gestantes.
 
@@ -16,6 +16,7 @@ Ferramenta estática para leitura de relatórios do CELK e consolidados do Metab
 - Os arquivos importados não são enviados ao GitHub, ao Render ou a uma API.
 - **Os dados ficam salvos neste navegador** (IndexedDB) e voltam quando você reabre o app, a partir da versão 2.13. O salvamento pode ser desligado em Configurações → Privacidade e salvamento. Ele vale só para este computador e este perfil de navegador. A amostra bruta dos arquivos importados (linhas originais, com nomes) não é gravada: só existe enquanto a aba está aberta.
 - **Para levar os dados a outro computador, exporte um backup.** O ícone no topo e o texto ao lado do contador de snapshots mostram quando foi a última gravação no navegador e o último backup exportado.
+- **Leitor de Exames:** o exame aberto fica só na memória da aba do navegador. Não vai para o IndexedDB, para o backup nem para a internet, e é apagado ao fechar o exame ou sair da aba.
 - **"Limpar dados do navegador"** apaga tudo o que o app guardou neste navegador. Antes, pergunta se você quer salvar um backup. Em computador compartilhado, use essa opção ao terminar.
 
 O projeto não possui backend, banco de dados remoto ou serviço de telemetria. O PDF.js necessário para ler os relatórios já está incluído em `assets/`.
@@ -205,6 +206,23 @@ O projeto não possui backend, banco de dados remoto ou serviço de telemetria. 
 - **Copiar** leva o texto já preenchido, com os asteriscos de negrito do WhatsApp. Campo vazio vai como `[paciente]`, `[data]`… e o aviso mostra o que faltou.
 - **Editar** qualquer texto (com "Voltar ao original") e **Novo texto** para criar os seus. As edições ficam em `state.textos`, salvas no navegador e no backup. Paciente, data e hora não são salvos.
 
+## Leitor de Exames
+
+Aba do menu **Ferramentas** (no celular, em **Mais**), trazida da aba Exames do chamada-monte-serrat (versão 3.61). Abre o exame de imagem baixado do portal [Meus Exames do STT](https://meus-exames-stt.hubrasil.gov.br/), como a radiografia panorâmica, e salva a imagem em JPG (ou PNG) em um clique, na resolução original.
+
+- **Como usar:** baixe o exame no portal, arraste o arquivo `.zip` para a aba (do jeito que veio, sem descompactar) ou clique em **Escolher arquivo**, e depois em **Salvar como JPG**. O arquivo sai com o nome `NOME_PACIENTE_AAAA-MM-DD_MODALIDADE.jpg`, sem acentos. Com a aba aberta, um arquivo solto em qualquer ponto da página abre no leitor (e não na importação de relatórios).
+- **Arquivos aceitos:** o `.zip` do STT (o visualizador Weasis que vem junto é ignorado; as imagens são achadas pelo "DICM" dentro do arquivo, não pela extensão), um ou mais `.dcm`, a pasta já descompactada e `.rar`.
+- **Formatos de imagem:** JPEG 2000 (o do STT), JPEG Lossless, JPEG comum, RLE e DICOM sem compressão, de 8 a 16 bits, cinza ou colorido, com várias imagens ou quadros. JPEG-LS e HTJ2K mostram uma mensagem clara.
+- **Contraste:** usa a janela gravada no exame (ou, se ela não servir, uma automática pelos percentis 1% e 99%). Brilho e contraste mudam pelas barras ou arrastando com o botão direito do mouse; a roda do mouse dá zoom e arrastar move. No celular, pinça dá zoom.
+- **Cabeçalho na imagem salva:** por padrão o JPG sai com uma faixa preta em cima com o nome e os dados que o arquivo traz (CPF e CNS conferidos pelo dígito verificador, nascimento e idade, sexo, exame, data e hora, instituição, solicitante e nº do pedido). A opção no painel lateral salva a imagem pura, sem o cabeçalho.
+- **Privacidade:** tudo acontece no navegador. Nenhum byte do exame vai para a internet, para o IndexedDB, para o estado do app ou para o backup. Ao clicar em **Fechar exame** ou sair da aba, o exame é apagado da memória. Para conferir, abra o DevTools (F12) › Network antes de abrir o exame: só aparecem leituras (GET) das bibliotecas em `assets/exames/`.
+- **Aviso:** a imagem é para consulta e não substitui o visualizador diagnóstico.
+
+O código fica em `assets/exames/` (`leitor.js`, `leitor.css` e o worker `decodificador.js`, os mesmos arquivos do chamada com duas mudanças anotadas no topo do `leitor.js`) e as bibliotecas em `assets/exames/vendor/` (versões e licenças em `LICENCAS.txt`). Elas só carregam quando precisam: dicom-parser (32 KB) ao abrir o primeiro exame, OpenJPEG em WebAssembly (316 KB) e jpeg-lossless (15 KB) só para exames nesses formatos, e node-unrar-js (249 KB) só para `.rar`. O `.zip` é aberto pelo próprio navegador.
+
+- **Por que o `.rar` abre no worker:** a página do app tem uma política de segurança (CSP) sem `unsafe-eval`, que bloqueia o WebAssembly e o `eval` que o node-unrar-js usa. O worker carrega pelo próprio endereço e não herda a CSP da página. Se um dia o `render.yaml` passar a mandar uma CSP no cabeçalho de todos os arquivos, ela vale também para o worker, e o JPEG 2000 e o `.rar` deixam de abrir: o caminho `assets/exames/decodificador.js` precisaria ficar de fora dela.
+- **Exames de teste têm dados reais de paciente:** guarde-os na pasta `exames-teste/` (fica fora do git pelo `.gitignore`, assim como `*.dcm` e `DICOMDIR`) e nunca os inclua em commit, teste ou captura de tela.
+
 ## Publicar no Render
 
 1. Crie um repositório no GitHub e envie todo o conteúdo desta pasta para a raiz da branch `main`.
@@ -238,6 +256,7 @@ Depois acesse `http://localhost:8080`.
 - `index.html`: interface principal.
 - `assets/app.js`: importação, normalização, cálculos e navegação.
 - `assets/app.css`: apresentação visual responsiva.
+- `assets/exames/`: Leitor de Exames (aba Ferramentas), com as bibliotecas em `assets/exames/vendor/`.
 - `assets/pdf.min.js` e `assets/pdf.worker.min.js`: leitor local de PDF (extensão `.js`, não `.mjs` — nem todo host estático serve `.mjs` com o Content-Type de JavaScript, e o navegador bloqueia a importação do módulo quando isso acontece).
 - `render.yaml`: configuração do Render.
 - `.github/workflows/pages.yml`: publicação automática no GitHub Pages.
