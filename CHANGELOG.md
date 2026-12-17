@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## Versão 2.71
+
+- **Leitor de Exames** no menu Ferramentas (no celular, em Mais), a mesma aba Exames do chamada-monte-serrat (versão 3.61). Abre o exame de imagem baixado do portal Meus Exames do STT, como a radiografia panorâmica, e salva a imagem em JPG ou PNG na resolução original.
+  - Arraste o `.zip` do jeito que veio do portal (o visualizador Weasis que vem junto é ignorado) ou clique em Escolher arquivo. Também abre `.dcm`, `.rar` e a pasta já descompactada.
+  - JPEG 2000 (o do STT), JPEG Lossless, JPEG comum, RLE e DICOM sem compressão; várias imagens com miniaturas e exames com vários quadros.
+  - Zoom pela roda do mouse ou pelos botões, arrastar move, brilho e contraste pelas barras ou pelo botão direito do mouse.
+  - O JPG sai com o nome `NOME_PACIENTE_AAAA-MM-DD_MODALIDADE.jpg` e, se marcado, com uma faixa preta em cima com o nome e os dados do exame (CPF e CNS conferidos pelo dígito verificador, nascimento, exame, data, instituição, solicitante e pedido). Diferente do chamada, a faixa não leva a frase "Imagem para consulta. Não substitui o visualizador diagnóstico.", que fica só no painel lateral.
+  - O exame fica só na memória da aba: não vai para o IndexedDB, para o backup nem para a internet, e é apagado ao fechar o exame ou sair da aba.
+  - Com a aba aberta, um arquivo solto em qualquer ponto da página abre no leitor, e não na importação de relatórios. O botão Importar e a impressão somem nessa aba.
+  - A página do app continua com a mesma política de segurança (CSP, sem `unsafe-eval`): o `.rar`, que no chamada abre na página, aqui abre no worker do leitor.
+  - Bibliotecas em `assets/exames/vendor/`, carregadas só quando precisam; licenças em `LICENCAS.txt`.
+- Com o item a mais no menu, a nota do rodapé da barra lateral sai em telas de até 880 px de altura (antes, 760), para Configurações não ficar cortado.
+- `.gitignore` deixa de fora exames de teste (`exames-teste/`, `*.dcm`, `DICOMDIR`), que têm dados reais de paciente.
+- 3 testes internos novos (374 no total); o teste da ordem da barra lateral inclui o Leitor de Exames.
+
 ## Versão 2.70
 
 - **Toda a seção de Saúde Bucal do chamada-monte-serrat na página Municipal**, em subabas logo abaixo do resumo do quadrimestre. Com os relatórios do CS Saco Grande, a previsão, o teste de acerto, os quadrimestres comparados e os tratamentos abertos dão os mesmos números nos dois sistemas (IMAPS hoje 65,7, previsto 66,4, faixa provável de 63,1 a 69,8, 63% de chance de 65 ou mais; 1.369 tratamentos abertos).

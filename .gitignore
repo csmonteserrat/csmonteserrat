@@ -1,0 +1,6 @@
+# Exames de teste do Leitor de Exames: têm dados reais de paciente.
+# Nunca versionar exames, nem em fixture ou captura de tela.
+exames-teste/
+*.dcm
+*.DCM
+DICOMDIR
