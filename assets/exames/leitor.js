@@ -9,7 +9,9 @@
      e não de /vendor/exames/ e /exames/ na raiz do servidor;
    - o .rar é aberto dentro do worker, e não na página: a página do app tem uma
      política de segurança (CSP) que não deixa rodar WebAssembly nem eval, que o
-     node-unrar-js precisa. O worker não herda a CSP da página.
+     node-unrar-js precisa. O worker não herda a CSP da página;
+   - o cabeçalho da imagem salva não leva a frase "Imagem para consulta. Não
+     substitui o visualizador diagnóstico." (o aviso continua no painel lateral).
 
    Privacidade: tudo acontece neste navegador. Nenhum byte do exame vai para o
    servidor, para a internet, para localStorage/IndexedDB/cache, para o estado do
@@ -437,7 +439,6 @@
   // texto continuar legível.
   const FOLHA_MIN = 900;
   const FONTE_CAB = '"Segoe UI", Arial, "Helvetica Neue", "Liberation Sans", sans-serif';
-  const AVISO_CAB = 'Imagem para consulta. Não substitui o visualizador diagnóstico.';
   function caber(g, s, max) {
     if (g.measureText(s).width <= max) return s;
     let a = 0, b = s.length;
@@ -446,17 +447,13 @@
   }
   function desenharCabecalho(cv, item, largura, posicao) {
     const f = Math.max(13, Math.min(48, Math.round(largura / 72)));
-    const fNome = Math.round(f * 1.4), fAviso = Math.round(f * 0.74);
+    const fNome = Math.round(f * 1.4);
     const pad = Math.round(f * 0.95), util = largura - 2 * pad, gap = Math.round(f * 1.6), sep = Math.round(f * 0.4);
     const fonte = (peso, t) => `${peso} ${t}px ${FONTE_CAB}`;
     const g = cv.getContext('2d');
     // medir e quebrar em linhas antes de dar tamanho à tela
     g.font = fonte(700, fNome);
     const nome = caber(g, item.paciente || 'Paciente não informado', util);
-    const lNome = g.measureText(nome).width;
-    g.font = fonte(400, fAviso);
-    const lAviso = g.measureText(AVISO_CAB).width;
-    const avisoAoLado = lNome + 2 * f + lAviso <= util;
     const linhas = [];
     let x = 0;
     for (const c of camposDoExame(item, posicao)) {
@@ -475,7 +472,6 @@
     const yNome = y;
     y += Math.round(f * 0.4);
     const yLinhas = linhas.map(() => (y += passo));
-    const yAviso = avisoAoLado ? 0 : (y += Math.round(fAviso * 1.75));
     const linhaBase = Math.max(1, Math.round(f / 14));
     cv.width = largura;
     cv.height = y + Math.round(f * 0.45) + pad;
@@ -495,9 +491,6 @@
         g.fillText(c.valor, pad + c.x + c.lr + sep, yLinhas[i]);
       }
     });
-    g.font = fonte(400, fAviso); g.fillStyle = '#8e96aa';
-    if (avisoAoLado) { g.textAlign = 'right'; g.fillText(AVISO_CAB, largura - pad, yNome); g.textAlign = 'left'; }
-    else g.fillText(caber(g, AVISO_CAB, util), pad, yAviso);
     return cv.height;
   }
 

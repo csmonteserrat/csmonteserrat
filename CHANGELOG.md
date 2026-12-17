@@ -6,7 +6,7 @@
   - Arraste o `.zip` do jeito que veio do portal (o visualizador Weasis que vem junto é ignorado) ou clique em Escolher arquivo. Também abre `.dcm`, `.rar` e a pasta já descompactada.
   - JPEG 2000 (o do STT), JPEG Lossless, JPEG comum, RLE e DICOM sem compressão; várias imagens com miniaturas e exames com vários quadros.
   - Zoom pela roda do mouse ou pelos botões, arrastar move, brilho e contraste pelas barras ou pelo botão direito do mouse.
-  - O JPG sai com o nome `NOME_PACIENTE_AAAA-MM-DD_MODALIDADE.jpg` e, se marcado, com uma faixa preta em cima com o nome e os dados do exame (CPF e CNS conferidos pelo dígito verificador, nascimento, exame, data, instituição, solicitante e pedido).
+  - O JPG sai com o nome `NOME_PACIENTE_AAAA-MM-DD_MODALIDADE.jpg` e, se marcado, com uma faixa preta em cima com o nome e os dados do exame (CPF e CNS conferidos pelo dígito verificador, nascimento, exame, data, instituição, solicitante e pedido). Diferente do chamada, a faixa não leva a frase "Imagem para consulta. Não substitui o visualizador diagnóstico.", que fica só no painel lateral.
   - O exame fica só na memória da aba: não vai para o IndexedDB, para o backup nem para a internet, e é apagado ao fechar o exame ou sair da aba.
   - Com a aba aberta, um arquivo solto em qualquer ponto da página abre no leitor, e não na importação de relatórios. O botão Importar e a impressão somem nessa aba.
   - A página do app continua com a mesma política de segurança (CSP, sem `unsafe-eval`): o `.rar`, que no chamada abre na página, aqui abre no worker do leitor.
